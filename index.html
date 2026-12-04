@@ -253,7 +253,7 @@ var pn=pending().sort(function(a,b){return a.labelDate>b.labelDate?1:-1});
 var tr=L.filter(function(s){return dropped(s)&&s.rank<4}).length,dl2=L.filter(function(s){return s.rank>=4}).length;
 if(L.length)h+='<div class="card">'+st("Not dropped off yet",'<b class="'+(pn.length?"neg":"pos")+'">'+pn.length+'</b>',"")+st("Dropped off / in transit",String(tr),"")+st("Delivered",String(dl2),"")+'</div>';
 function card(s){var it=S.items.filter(function(i){return i.id===s.itemId})[0],wait=s.rank<1&&!s.manualDrop?dayDiff(s.labelDate,today()):null;
-var o='<div class="card"><div class="row"><div><b>'+esc(it?(it.name||"#"+it.sku):s.title||s.subject||"Shipment")+'</b>'+(it&&it.sku?'<span class="mut"> #'+esc(it.sku)+'</span>':'')+'<div class="mut">'+esc(s.platform||s.carrier)+' · label '+esc(s.labelDate)+'</div></div>'+
+var o='<div class="card"><div class="row"><div>'+(it&&it.photo?'<img src="'+it.photo+'" style="width:64px;height:64px;object-fit:cover;border-radius:8px;float:left;margin-right:10px">':'')+'<b>'+esc(it?(it.name||"#"+it.sku):s.title||s.subject||"Shipment")+'</b>'+(it&&it.sku?'<span class="mut"> #'+esc(it.sku)+'</span>':'')+'<div class="mut">'+esc(s.platform||s.carrier)+' · label '+esc(s.labelDate)+'</div></div>'+
 '<span class="tag">'+(dropped(s)&&s.rank<1?"Dropped off":RANKS[s.rank])+'</span></div>'+
 '<div class="mut"><a href="'+trackUrl(s)+'" target="_blank" rel="noopener" style="color:var(--ac)">'+esc(s.tn)+'</a></div>';
 if(wait!==null)o+='<div class="'+(wait>=2?"neg":"mut")+'"><b>Not dropped off yet'+(wait>0?' · '+wait+' day'+(wait===1?"":"s")+' since label':'')+'</b></div>';
@@ -269,7 +269,7 @@ if(rest.length)h+='<h2>Dropped off and beyond</h2>'+rest.map(card).join("");
 if(!L.length&&ready)h+='<div class="card mut">No shipping emails found yet. Tap Check email.</div>';
 var cs=agoStr(30),linked={};L.forEach(function(s){if(s.itemId)linked[s.itemId]=1});
 var nol=S.items.filter(function(i){return i.sd&&i.sd>=cs&&!linked[i.id]});
-if(nol.length)h+='<h2>Sold recently, no label linked</h2><div class="card">'+nol.map(function(i){return st(esc(i.name||"#"+i.sku),esc(i.sd),"")}).join("")+'<div class="mut" style="margin-top:8px">Link one above, or its label email may not have arrived or been recognized yet.</div></div>';
+if(nol.length)h+='<h2>Sold recently, no label linked</h2><div class="card">'+nol.map(function(i){return st((i.photo?'<img src="'+i.photo+'" style="width:36px;height:36px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">':'')+esc(i.name||"#"+i.sku),esc(i.sd),"")}).join("")+'<div class="mut" style="margin-top:8px">Link one above, or its label email may not have arrived or been recognized yet.</div></div>';
 return h}
 
 function exps(){var ex=EE&&S.exp.filter(function(x){return x.id===EE})[0]||{};var h='<div class="card"><div class="g">'+
