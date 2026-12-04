@@ -239,22 +239,23 @@ function markDrop(tn){S.ship[tn].manualDrop=true;S.ship[tn].droppedDate=today();
 function rmShip(tn){if(SRM!==tn){SRM=tn;render();return}SRM=null;delete S.ship[tn];save();render()}
 function useCost(tn){var s=S.ship[tn],it=S.items.filter(function(i){return i.id===s.itemId})[0];if(!it||s.cost==null)return;
 if(n(it.ship)&&SUC!==tn){SUC=tn;render();return}SUC=null;it.ship=String(s.cost);save();render()}
-function shipOpts(sel){function op(i){return '<option value="'+i.id+'"'+(i.id===sel?" selected":"")+'>'+esc((i.sku?i.sku+" · ":"")+(i.name||"Untitled"))+'</option>'}
-function bySku(a,b){var p=/^\d+$/.test(a.sku||"")?+a.sku:1e9,q=/^\d+$/.test(b.sku||"")?+b.sku:1e9;return p-q}
-var so=S.items.filter(function(i){return i.sd}).sort(bySku),un=S.items.filter(function(i){return !i.sd}).sort(bySku);
-return (un.length?'<optgroup label="Unsold ('+un.length+')">'+un.map(op).join("")+'</optgroup>':"")+(so.length?'<optgroup label="Sold ('+so.length+')">'+so.map(op).join("")+'</optgroup>':"")}
+var SIM={};
+function shipMode(s){if(SIM[s.tn])return SIM[s.tn];var it=S.items.filter(function(i){return i.id===s.itemId})[0];return it&&it.sd?"sold":"unsold"}
+function setSim(tn,m){SIM[tn]=m;render()}
+function shipOpts(sel,mode){function bySku(a,b){var p=/^\d+$/.test(a.sku||"")?+a.sku:1e9,q=/^\d+$/.test(b.sku||"")?+b.sku:1e9;return p-q}
+return S.items.filter(function(i){return mode==="sold"?!!i.sd:!i.sd}).sort(bySku).map(function(i){return '<option value="'+i.id+'"'+(i.id===sel?" selected":"")+'>'+esc((i.sku?i.sku+" · ":"")+(i.name||"Untitled"))+'</option>'}).join("")}
 function shipTab(){var L=shipList(),ready=SC.url&&SC.token;
 var h='<div class="card"><div class="row" style="align-items:center"><button class="b" style="flex:0 0 auto" onclick="checkMail()">Check email</button><span class="mut">'+(S.shipChecked?"Last checked "+new Date(S.shipChecked).toLocaleString():"Not checked yet")+'</span></div><div id="smsg" class="mut" style="margin-top:10px">'+(SMSG||(ready?"Reads shipping label and tracking emails from your Gmail (last 45 days).":"To turn this on: create the shipping email script (ShippingScan.gs) in a new Apps Script project, set its password, deploy it as a web app, then paste its URL and password in the Tax report tab under Shipping email scan."))+'</div></div>';
 var pn=pending().sort(function(a,b){return a.labelDate>b.labelDate?1:-1});
 var tr=L.filter(function(s){return dropped(s)&&s.rank<4}).length,dl2=L.filter(function(s){return s.rank>=4}).length;
 if(L.length)h+='<div class="card">'+st("Not dropped off yet",'<b class="'+(pn.length?"neg":"pos")+'">'+pn.length+'</b>',"")+st("Dropped off / in transit",String(tr),"")+st("Delivered",String(dl2),"")+'</div>';
 function card(s){var it=S.items.filter(function(i){return i.id===s.itemId})[0],wait=s.rank<1&&!s.manualDrop?dayDiff(s.labelDate,today()):null;
-var o='<div class="card"><div class="row"><div><b>'+esc(it?(it.name||"#"+it.sku):s.subject||"Shipment")+'</b>'+(it&&it.sku?'<span class="mut"> #'+esc(it.sku)+'</span>':'')+'<div class="mut">'+esc(s.platform||s.carrier)+' · label '+esc(s.labelDate)+'</div></div>'+
+var o='<div class="card"><div class="row"><div><b>'+esc(it?(it.name||"#"+it.sku):s.title||s.subject||"Shipment")+'</b>'+(it&&it.sku?'<span class="mut"> #'+esc(it.sku)+'</span>':'')+'<div class="mut">'+esc(s.platform||s.carrier)+' · label '+esc(s.labelDate)+'</div></div>'+
 '<span class="tag">'+(dropped(s)&&s.rank<1?"Dropped off":RANKS[s.rank])+'</span></div>'+
 '<div class="mut"><a href="'+trackUrl(s)+'" target="_blank" rel="noopener" style="color:var(--ac)">'+esc(s.tn)+'</a></div>';
 if(wait!==null)o+='<div class="'+(wait>=2?"neg":"mut")+'"><b>Not dropped off yet'+(wait>0?' · '+wait+' day'+(wait===1?"":"s")+' since label':'')+'</b></div>';
 else if(s.droppedDate)o+='<div class="pos">Dropped off '+esc(s.droppedDate)+(s.rank>=1&&s.statusDate&&s.statusDate!==s.droppedDate?' · '+esc(RANKS[s.rank])+' '+esc(s.statusDate):'')+'</div>';
-o+='<label style="margin-top:10px">Item</label><select onchange="linkShip(\''+s.tn+'\',this.value)"><option value="">— not linked —</option>'+shipOpts(s.itemId)+'</select><p>';
+o+='<label style="margin-top:10px">Item</label>'+(function(){var md=shipMode(s),nu=S.items.filter(function(i){return !i.sd}).length,ns=S.items.length-nu;return '<div class="cg" style="margin-bottom:8px"><button type="button" class="chip'+(md==="unsold"?" on":"")+'" onclick="setSim(\''+s.tn+'\',\'unsold\')">Unsold ('+nu+')</button><button type="button" class="chip'+(md==="sold"?" on":"")+'" onclick="setSim(\''+s.tn+'\',\'sold\')">Sold ('+ns+')</button></div><select onchange="linkShip(\''+s.tn+'\',this.value)"><option value="">— not linked —</option>'+shipOpts(s.itemId,md)+'</select>'})()+'<p>';
 if(!dropped(s))o+='<button class="b s" onclick="markDrop(\''+s.tn+'\')">Mark dropped off</button>';
 if(s.cost!=null&&it)o+='<button class="b s" onclick="useCost(\''+s.tn+'\')">'+(SUC===s.tn?"Tap again to replace "+m(n(it.ship)):"Use "+m(s.cost)+" as shipping paid")+'</button>';
 if(s.threadId)o+='<a class="b s" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" href="https://mail.google.com/mail/u/0/#all/'+esc(s.threadId)+'" target="_blank" rel="noopener">Open email</a>';
