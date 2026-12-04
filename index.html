@@ -123,10 +123,10 @@ function today(){var d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).t
 function profit(i){return n(i.price)-n(i.cost)-n(i.fees)-n(i.ship)}
 function yrOf(d){return d?parseInt(d.slice(0,4)):null}
 function opts(a,v){return a.map(function(x){return '<option'+(x===v?' selected':'')+'>'+x+'</option>'}).join("")}
-function nav(){var t=[["inv","Inventory"],["exp","Expenses"],["mil","Mileage"],["plt","Platforms"],["ins","Insights"],["rep","Tax report"]];
-$("nav").innerHTML=t.map(function(x){return '<button class="'+(tab===x[0]?"on":"")+'" onclick="go(\''+x[0]+'\')">'+x[1]+'</button>'}).join("")}
-function go(t){tab=t;edit=null;RP="";render()}
-function render(){mig();snap();nav();$("app").innerHTML={inv:inv,exp:exps,mil:mil,plt:plt,ins:ins,rep:rep}[tab]()}
+function nav(){var pn=pending().length,t=[["inv","Inventory"],["ship","Shipping"],["exp","Expenses"],["mil","Mileage"],["plt","Platforms"],["ins","Insights"],["rep","Tax report"]];
+$("nav").innerHTML=t.map(function(x){return '<button class="'+(tab===x[0]?"on":"")+'" onclick="go(\''+x[0]+'\')">'+x[1]+(x[0]==="ship"&&pn?' ('+pn+')':'')+'</button>'}).join("")}
+function go(t){tab=t;edit=null;RP="";render();if(t==="ship"&&SC.url&&SC.token&&Date.now()-(S.shipChecked||0)>15*60000)checkMail(true)}
+function render(){mig();snap();nav();$("app").innerHTML={inv:inv,ship:shipTab,exp:exps,mil:mil,plt:plt,ins:ins,rep:rep}[tab]()}
 
 function inv(){var e=edit&&S.items.filter(function(i){return i.id===edit})[0]||{};if(edit&&PHid!==edit){PHS=e.photos&&e.photos.length?e.photos.slice():(e.photo?[e.photo]:[]);BIG=PHS.slice();AUTO=!!e.auto;AT=e.auto?e.name:"";PHid=edit}if(!edit&&PHid!==null){PHS=[];BIG=[];AUTO=false;AT="";PHid=null}
 var h='<div class="card"><b>Bulk haul cost helper</b><div class="g">'+
@@ -163,7 +163,7 @@ h+='<div class="card it" data-q="'+esc(qs)+'" data-c="'+esc(i.cat||"Clothing")+'
 '<span class="tag">'+(sold?"Sold":"In stock")+'</span></div>'+
 '<div class="mut">Cost '+m(n(i.cost))+(sold?' · Sold '+m(n(i.price))+(i.so?' on '+esc(i.so):'')+(i.sd?' '+esc(i.sd):'')+' · Fees '+m(n(i.fees))+' · Ship '+m(n(i.ship)):'')+'</div>'+
 (sold?'<div class="'+(profit(i)>=0?"pos":"neg")+'"><b>Profit '+m(profit(i))+'</b>'+(n(i.price)>0?' <span class="mut">('+Math.round(profit(i)/n(i.price)*100)+'% margin'+(n(i.cost)>0?', '+Math.round(profit(i)/n(i.cost)*100)+'% return':'')+')</span>':'')+'</div>':'')+
-'<p>'+(sold||sell===i.id?'':'<button class="b" onclick="sell=\''+i.id+'\';render()">Mark sold</button> ')+(sold?'<button class="b s" onclick="backStock(\''+i.id+'\')">'+(rtn===i.id?"Tap again to confirm":"Back in stock")+'</button> ':'')+'<button class="b s" onclick="edit=\''+i.id+'\';sell=null;render();goTop()">Edit</button> <button class="b s" onclick="LT=LT===\''+i.id+'\'?null:\''+i.id+'\';render()">Listing text</button> <button class="b x" onclick="delItem(\''+i.id+'\')">'+(dl===i.id?"Tap again to delete":"Delete")+'</button></p>'+(sell===i.id&&!sold?sf(i):'')+(LT===i.id?lpanel(i):'')+'</div>'});
+shipLine(i)+'<p>'+(sold||sell===i.id?'':'<button class="b" onclick="sell=\''+i.id+'\';render()">Mark sold</button> ')+(sold?'<button class="b s" onclick="backStock(\''+i.id+'\')">'+(rtn===i.id?"Tap again to confirm":"Back in stock")+'</button> ':'')+'<button class="b s" onclick="edit=\''+i.id+'\';sell=null;render();goTop()">Edit</button> <button class="b s" onclick="LT=LT===\''+i.id+'\'?null:\''+i.id+'\';render()">Listing text</button> <button class="b x" onclick="delItem(\''+i.id+'\')">'+(dl===i.id?"Tap again to delete":"Delete")+'</button></p>'+(sell===i.id&&!sold?sf(i):'')+(LT===i.id?lpanel(i):'')+'</div>'});
 return h}
 var H={t:"",c:""};
 function hav(){var t=n(H.t),c=n(H.c);return t>0&&c>0?(Math.round(t/c*100)/100).toFixed(2):""}
@@ -196,6 +196,72 @@ if(edit)S.items=S.items.map(function(i){return i.id===edit?o:i});else S.items.pu
 edit=null;PHS=[];BIG=[];AUTO=false;AT="";PHid=null;save();render()}
 var dl=null;
 function delItem(id){if(dl!==id){dl=id;render();return}dl=null;S.items=S.items.filter(function(i){return i.id!==id});save();render()}
+
+/* ---------- Shipping (reads label and tracking emails through its own Apps Script) ---------- */
+var SK="resellerShipCfg",SC={},SCK=false,SMSG="",SRM=null,SUC=null,RANKS=["Label created","Dropped off","In transit","Out for delivery","Delivered"];
+try{SC=JSON.parse(localStorage.getItem(SK))||{}}catch(e){}
+function shipApi(b){return fetch(SC.url,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:SC.token},b))}).then(function(r){return r.json()})}
+function shipConn(){SC={url:$("sc_u").value.trim(),token:$("sc_t").value};try{localStorage.setItem(SK,JSON.stringify(SC))}catch(e){}S.shipChecked=0;alert("Saved. Open the Shipping tab and tap Check email.")}
+function shipList(){var o=S.ship||{};return Object.keys(o).map(function(k){return o[k]})}
+function dropped(s){return s.rank>=1||!!s.manualDrop}
+function pending(){return shipList().filter(function(s){return !dropped(s)})}
+function shipFor(id){return shipList().filter(function(s){return s.itemId===id})[0]}
+function dayDiff(a,b){var x=Date.parse(a),y=Date.parse(b);return(isNaN(x)||isNaN(y))?null:Math.round((y-x)/864e5)}
+function agoStr(k){var d=new Date();d.setDate(d.getDate()-k);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
+function shipLine(i){var s=shipFor(i.id);if(!s)return"";return '<div class="mut">Shipping: <span class="'+(dropped(s)?"pos":"neg")+'">'+(dropped(s)&&s.rank<1?"Dropped off (marked by you)":dropped(s)?esc(RANKS[s.rank]):"Not dropped off yet")+'</span></div>'}
+function trackUrl(s){return s.carrier==="UPS"?"https://www.ups.com/track?tracknum="+s.tn:"https://tools.usps.com/go/TrackConfirmAction?tLabels="+s.tn}
+function smsg(t){SMSG=t;var e=$("smsg");if(e)e.innerHTML=t}
+function checkMail(auto){
+if(!SC.url||!SC.token){if(!auto)alert("Add your shipping script URL and password on the Tax report tab first");return Promise.resolve()}
+if(SCK)return Promise.resolve();SCK=true;smsg("Checking your email…");
+return shipApi({action:"ship_scan"}).then(function(d){SCK=false;
+if(!d.ok){smsg('<span class="neg">'+esc(d.error||"The script returned an error")+'</span>');return}
+mergeShip(d.shipments||[]);S.shipChecked=Date.now();save();smsg("Checked "+new Date().toLocaleTimeString()+". Found "+(d.shipments||[]).length+" shipments.");
+if(tab==="ship")render();else nav()}).catch(function(){SCK=false;
+smsg('<span class="neg">Couldn’t read the script’s answer. Check the URL and password, that it is deployed with access “Anyone”, and that you redeployed a new version after pasting the script.</span>')})}
+function matchItem(d){var used={};shipList().forEach(function(s){if(s.itemId)used[s.itemId]=1});
+var text=((d.subject||"")+" "+(d.snippet||"")).toLowerCase(),best=null,bs=0;
+var sk=/sku[:#\s]*0*(\d+)/i.exec(text);
+if(sk){var f=S.items.filter(function(i){return i.sku&&parseInt(i.sku,10)===parseInt(sk[1],10)&&!used[i.id]})[0];if(f)return f}
+S.items.forEach(function(i){if(used[i.id])return;
+var w=wds(i.name),sc=0;w.forEach(function(x){if(text.indexOf(x)>-1)sc++});
+if(w.length&&sc>=Math.min(2,w.length)&&sc>bs){bs=sc;best=i}});
+return best}
+function mergeShip(list){S.ship=S.ship||{};
+list.forEach(function(d){var o=S.ship[d.tn]||{};
+var x=Object.assign({},o,{tn:d.tn,carrier:d.carrier,rank:Math.max(o.rank||0,d.rank||0),labelDate:o.labelDate||d.labelDate,statusDate:d.statusDate,droppedDate:o.droppedDate||d.droppedDate||"",subject:d.subject,platform:d.platform,threadId:d.threadId,cost:d.cost!=null?d.cost:o.cost});
+if(!x.itemId){var it=matchItem(d);if(it)x.itemId=it.id}
+S.ship[d.tn]=x});
+Object.keys(S.ship).forEach(function(k){var s=S.ship[k];if(s.rank>=4&&!s.itemId&&(s.statusDate||"")<agoStr(90))delete S.ship[k]})}
+function linkShip(tn,id){S.ship[tn].itemId=id||"";save();render()}
+function markDrop(tn){S.ship[tn].manualDrop=true;S.ship[tn].droppedDate=today();save();render()}
+function rmShip(tn){if(SRM!==tn){SRM=tn;render();return}SRM=null;delete S.ship[tn];save();render()}
+function useCost(tn){var s=S.ship[tn],it=S.items.filter(function(i){return i.id===s.itemId})[0];if(!it||s.cost==null)return;
+if(n(it.ship)&&SUC!==tn){SUC=tn;render();return}SUC=null;it.ship=String(s.cost);save();render()}
+function shipTab(){var L=shipList(),ready=SC.url&&SC.token;
+var h='<div class="card"><div class="row" style="align-items:center"><button class="b" style="flex:0 0 auto" onclick="checkMail()">Check email</button><span class="mut">'+(S.shipChecked?"Last checked "+new Date(S.shipChecked).toLocaleString():"Not checked yet")+'</span></div><div id="smsg" class="mut" style="margin-top:10px">'+(SMSG||(ready?"Reads shipping label and tracking emails from your Gmail (last 45 days).":"To turn this on: create the shipping email script (ShippingScan.gs) in a new Apps Script project, set its password, deploy it as a web app, then paste its URL and password in the Tax report tab under Shipping email scan."))+'</div></div>';
+var pn=pending().sort(function(a,b){return a.labelDate>b.labelDate?1:-1});
+var tr=L.filter(function(s){return dropped(s)&&s.rank<4}).length,dl2=L.filter(function(s){return s.rank>=4}).length;
+if(L.length)h+='<div class="card">'+st("Not dropped off yet",'<b class="'+(pn.length?"neg":"pos")+'">'+pn.length+'</b>',"")+st("Dropped off / in transit",String(tr),"")+st("Delivered",String(dl2),"")+'</div>';
+function card(s){var it=S.items.filter(function(i){return i.id===s.itemId})[0],wait=s.rank<1&&!s.manualDrop?dayDiff(s.labelDate,today()):null;
+var o='<div class="card"><div class="row"><div><b>'+esc(it?(it.name||"#"+it.sku):s.subject||"Shipment")+'</b>'+(it&&it.sku?'<span class="mut"> #'+esc(it.sku)+'</span>':'')+'<div class="mut">'+esc(s.platform||s.carrier)+' · label '+esc(s.labelDate)+'</div></div>'+
+'<span class="tag">'+(dropped(s)&&s.rank<1?"Dropped off":RANKS[s.rank])+'</span></div>'+
+'<div class="mut"><a href="'+trackUrl(s)+'" target="_blank" rel="noopener" style="color:var(--ac)">'+esc(s.tn)+'</a></div>';
+if(wait!==null)o+='<div class="'+(wait>=2?"neg":"mut")+'"><b>Not dropped off yet'+(wait>0?' · '+wait+' day'+(wait===1?"":"s")+' since label':'')+'</b></div>';
+else if(s.droppedDate)o+='<div class="pos">Dropped off '+esc(s.droppedDate)+(s.rank>=1&&s.statusDate&&s.statusDate!==s.droppedDate?' · '+esc(RANKS[s.rank])+' '+esc(s.statusDate):'')+'</div>';
+o+='<label style="margin-top:10px">Item</label><select onchange="linkShip(\''+s.tn+'\',this.value)"><option value="">— not linked —</option>'+S.items.slice().sort(function(a,b){return (b.sd||"")>(a.sd||"")?1:(b.sd||"")<(a.sd||"")?-1:0}).map(function(i){return '<option value="'+i.id+'"'+(i.id===s.itemId?" selected":"")+'>'+esc((i.sku?i.sku+" · ":"")+(i.name||"Untitled")+(i.sd?"":" (unsold)"))+'</option>'}).join("")+'</select><p>';
+if(!dropped(s))o+='<button class="b s" onclick="markDrop(\''+s.tn+'\')">Mark dropped off</button>';
+if(s.cost!=null&&it)o+='<button class="b s" onclick="useCost(\''+s.tn+'\')">'+(SUC===s.tn?"Tap again to replace "+m(n(it.ship)):"Use "+m(s.cost)+" as shipping paid")+'</button>';
+if(s.threadId)o+='<a class="b s" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" href="https://mail.google.com/mail/u/0/#all/'+esc(s.threadId)+'" target="_blank" rel="noopener">Open email</a>';
+o+='<button class="b x" onclick="rmShip(\''+s.tn+'\')">'+(SRM===s.tn?"Tap again to remove":"Remove")+'</button></p></div>';return o}
+if(pn.length)h+='<h2>Needs drop-off ('+pn.length+')</h2>'+pn.map(card).join("");
+var rest=L.filter(dropped).sort(function(a,b){return (b.statusDate||"")>(a.statusDate||"")?1:-1});
+if(rest.length)h+='<h2>Dropped off and beyond</h2>'+rest.map(card).join("");
+if(!L.length&&ready)h+='<div class="card mut">No shipping emails found yet. Tap Check email.</div>';
+var cs=agoStr(30),linked={};L.forEach(function(s){if(s.itemId)linked[s.itemId]=1});
+var nol=S.items.filter(function(i){return i.sd&&i.sd>=cs&&!linked[i.id]});
+if(nol.length)h+='<h2>Sold recently, no label linked</h2><div class="card">'+nol.map(function(i){return st(esc(i.name||"#"+i.sku),esc(i.sd),"")}).join("")+'<div class="mut" style="margin-top:8px">Link one above, or its label email may not have arrived or been recognized yet.</div></div>';
+return h}
 
 function exps(){var ex=EE&&S.exp.filter(function(x){return x.id===EE})[0]||{};var h='<div class="card"><div class="g">'+
 '<div><label>Date</label><input type="date" id="e_d" value="'+esc(ex.d||today())+'"></div>'+
@@ -408,6 +474,7 @@ st("Est. self-employment tax (15.3%)",m(r.se),"Sch. SE")+'</div>'+
 var byc={};S.exp.filter(function(x){return yrOf(x.d)===yr}).forEach(function(x){byc[x.c]=(byc[x.c]||0)+n(x.a)});
 h+='<h2>Expenses by category</h2><div class="card">'+(Object.keys(byc).length?Object.keys(byc).map(function(k){return st(k,m(byc[k]),"")}).join(""):'<span class="mut">None yet</span>')+'</div>'+
 '<h2>Google Sheet sync</h2><div class="card"><label>Web app URL</label><input id="c_u" value="'+esc(C.url||"")+'" placeholder="https://script.google.com/macros/s/.../exec"><label>Password</label><input id="c_t" type="password" value="'+esc(C.token||"")+'"><p><button class="b" onclick="conn()">Connect</button></p><div class="mut">Sync status shows under the tabs.</div></div>'+
+'<h2>Shipping email scan</h2><div class="card"><label>Shipping script URL</label><input id="sc_u" value="'+esc(SC.url||"")+'" placeholder="https://script.google.com/macros/s/.../exec"><label>Shipping script password</label><input id="sc_t" type="password" value="'+esc(SC.token||"")+'"><p><button class="b" onclick="shipConn()">Save</button></p><div class="mut">A separate small script that reads your shipping emails. Setup steps are on the Shipping tab. These two values stay on this device only.</div></div>'+
 '<h2>Tips</h2><div class="card mut">• Sales over the reporting threshold may arrive on a 1099-K; report all sales either way.<br>• Keep receipts and photos for 3+ years.<br>• Sourcing trips only count when tied to a business purpose; log them as you go.<br>• Quarterly estimated payments may be due if you owe $1,000+.</div>'+
 '<p><button class="b" onclick="rd()">Readable copy</button> <button class="b s" onclick="exp()">Backup</button> <button class="b s" onclick="imp()">Restore</button></p><div id="io"></div>';
 return h}
