@@ -140,6 +140,7 @@ var h='<div class="card"><b>Bulk haul cost helper</b><div class="g">'+
 '<div><label>SKU # (auto, 0001–2000)</label><input id="a_sku" onblur="this.value=padSku(this.value)" value="'+esc(e.id?e.sku:nextSku(ITYPES[0]))+'"></div>'+
 '<div class="f"><label class="lr">Bin (clothes only) <button type="button" class="lk" onclick="$(\'a_bn\').value=\'\'">No bin</button></label><select id="a_bn"><option value="">No bin</option><option value="Jackets"'+((e.id?e.bn:S.lastBin)==='Jackets'?' selected':'')+'>Jackets</option>'+BINS.map(function(b){return '<option value="'+b[0]+'"'+((e.id?e.bn:S.lastBin)===b[0]?' selected':'')+'>Bin '+b[1]+': '+b[0]+'</option>'}).join("")+'</select></div>'+
 '<div class="f"><label>Extra location note (optional)</label><input id="a_bin" value="'+esc(e.bin)+'" placeholder="e.g. Bin 3, Shelf B"></div>'+
+'<div class="f"><button class="b" style="width:100%" onclick="saveItem()">'+(e.id?"Update item":"Add item")+'</button></div>'+
 pchips(e.plat)+
 '<div class="f"><label>How you got it</label><select id="a_acq" onchange="acqch()">'+opts(ACQ,e.acq||"Bought")+'</select></div>'+
 srcBox(e)+
