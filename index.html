@@ -61,7 +61,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);border-color
 </div>
 <script>
 var KEY="resellerTax1",PLATS=["eBay","Depop","Vinted","Poshmark","Whatnot","Etsy","Other"],ITYPES=["Clothes","Figurines","Toys","Pictures / art","Home goods","Other"],ACQ=["Bought","Free / gift","Already owned"],
-CATS=["Shipping supplies","Postage (bought outside sales)","Platform / listing fees","Photo & lighting gear","Software & subscriptions","Storage / rent","Advertising","Laundromat","Cleaning & repair supplies","Sourcing fees","Other"];
+CATS=["Shipping supplies","Postage (bought outside sales)","Platform / listing fees","Photo & lighting gear","Software & subscriptions","Storage / rent","Advertising","Laundromat","Cleaning & repair supplies","Sourcing fees","Office & computer equipment","Other"];
 var S={items:[],exp:[],miles:[],rate:0.70,startOdo:66903,startDate:"2026-11-01"},tab="inv",yr=new Date().getFullYear(),edit=null;
 try{var raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
 var CK="resellerSheetCfg",C={},pt=null;
@@ -107,7 +107,8 @@ b.forEach(function(k){var d=r.items&&r.items[k],o;if(!d)return;try{o=JSON.parse(
 if(k.charAt(0)==="i"){S.items.forEach(function(i){if("i:"+i.id===k){i.photos=o.photos;i.photo=o.photos[0];UP[k]=String(i.pv);any=true}})}
 else{(S.rcp||[]).concat(S.exp).forEach(function(rc){if("r:"+rc.id===k){rc.photo=o.photo;UP[k]=String(rc.pv);any=true}})}});
 if(any){upSave();FR=true;persistPhotos()}})})})(need.slice(x,x+6))}dRun()}
-function push(){if(!C.url||!READY)return;say2("Saving…");clearTimeout(pt);pt=setTimeout(function(){api({action:"save",state:JSON.parse(JSON.stringify(S,pr))}).then(function(r){say2(r.ok?"Saved to Google Sheet "+new Date().toLocaleTimeString():"Not saved: "+(r.error||"error"))}).catch(function(){say2("Offline. Will save on your next change")})},1200)}
+function syncState(){var o=JSON.parse(JSON.stringify(S,pr));(o.items||[]).forEach(function(i){i.status=i.sd?"Sold":i.pu?"Personal use":"In stock";i.date_removed=i.pu?(i.dr||""):"";i.total_cost=tc(i)});(o.exp||[]).forEach(function(x){x.deductible=ded(x);x.kind=x.draw?"Owner's draw (not deductible)":"Expense"});return o}
+function push(){if(!C.url||!READY)return;say2("Saving…");clearTimeout(pt);pt=setTimeout(function(){api({action:"save",state:syncState()}).then(function(r){say2(r.ok?"Saved to Google Sheet "+new Date().toLocaleTimeString():"Not saved: "+(r.error||"error"))}).catch(function(){say2("Offline. Will save on your next change")})},1200)}
 function pull(){if(!C.url){READY=true;return}say2("Loading…");api({action:"load"}).then(function(r){if(!r.ok){READY=true;say2("Sheet error: "+(r.error||""));return}var d=r.state;
 if(d&&(d._t||0)>(S._t||0)){S=Object.assign({items:[],exp:[],miles:[],rate:0.70},d);return persistPhotos().then(function(){try{localStorage.setItem(KEY,JSON.stringify(S,pr))}catch(e){}return hydrate()}).then(function(){READY=true;render();say2("Loaded from Google Sheet");if(syncPhotos())save();fetchPhotos();dRun()})}
 READY=true;say2("Synced");if(!d||(S._t||0)>(d._t||0))push();if(syncPhotos())save();fetchPhotos();dRun()}).catch(function(){READY=true;say2("Offline. Using this device’s copy")})}
@@ -120,7 +121,12 @@ function m(v){return (v<0?"-":"")+"$"+Math.abs(v).toFixed(2)}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function today(){var d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
-function profit(i){return n(i.price)-n(i.cost)-n(i.fees)-n(i.ship)}
+var EQC=["Photo & lighting gear","Software & subscriptions","Office & computer equipment"];
+function tc(i){return n(i.cost)+n(i.prep)}
+function bu(x){var v=(x.bu===undefined||x.bu===null||x.bu==="")?100:n(x.bu);return Math.min(100,Math.max(1,v))/100}
+function ded(x){return x.draw?0:n(x.a)*bu(x)}
+function hoAmt(y,net){var sq=Math.min(300,Math.max(0,n((S.hoSq||{})[y])));return Math.min(sq*5,1500,Math.max(0,net))}
+function profit(i){return n(i.price)-tc(i)-n(i.fees)-n(i.ship)}
 function yrOf(d){return d?parseInt(d.slice(0,4)):null}
 function opts(a,v){return a.map(function(x){return '<option'+(x===v?' selected':'')+'>'+x+'</option>'}).join("")}
 function nav(){var pn=pending().length,t=[["inv","Inventory"],["ship","Shipping"],["exp","Expenses"],["mil","Mileage"],["plt","Platforms"],["ins","Insights"],["rep","Tax report"]];
@@ -145,7 +151,9 @@ pchips(e.plat)+
 '<div class="f"><label>How you got it</label><select id="a_acq" onchange="acqch()">'+opts(ACQ,e.acq||"Bought")+'</select></div>'+
 srcBox(e)+
 '<div><label class="lr">Date acquired <button type="button" class="lk" onclick="$(\'a_bd\').value=\'\';if(!edit)setAD(\'\')">No date</button></label><input type="date" id="a_bd" value="'+(e.id?esc(e.bd):adv())+'" onchange="if(!edit)setAD(this.value)"></div>'+
-'<div><label>Cost paid ($)</label><input type="number" step="0.01" inputmode="decimal" id="a_cost" value="'+esc(e.cost!=null&&e.cost!==""?e.cost:hav())+'"></div>'+
+'<div><label>Cost paid ($)</label><input type="number" step="0.01" inputmode="decimal" id="a_cost" value="'+esc(e.cost!=null&&e.cost!==""?e.cost:hav())+'"><div class="mut">Enter the total receipt amount including 6% Maryland sales tax.</div></div>'+
+'<div><label>Prep / restoration cost ($)</label><input type="number" step="0.01" inputmode="decimal" id="a_prep" value="'+esc(e.prep)+'"><div class="mut">Dry cleaning, tailoring, repairs. Added to this item\u2019s cost and deducted when it sells.</div></div>'+
+'<div><label>Receipt / Invoice # (optional)</label><input id="a_rcp" value="'+esc(e.rcp)+'" placeholder="e.g. bulk haul receipt"></div>'+
 (e.pu?'<div><label>Date removed (personal use)</label><input type="date" id="a_dr" value="'+esc(e.dr||today())+'"></div>':'')+(e.sd?'<div><label>Date sold</label><input type="date" id="a_sd" value="'+esc(e.sd)+'"></div>'+
 sochips("a_so",PLATS,e.so||"")+
 '<div><label>Sale price ($)</label><input type="number" step="0.01" inputmode="decimal" id="a_price" value="'+esc(e.price)+'"></div>'+
@@ -162,7 +170,7 @@ var nst=S.items.filter(function(i){return !i.sd&&!i.pu}).length,npu=S.items.filt
 L.forEach(function(i){var sold=!!i.sd,kk=/^\d+$/.test(i.sku||"")?String(+i.sku):"",qs=[i.name,i.sku,i.bin,binOf(i.bn)?"bin "+binOf(i.bn):(i.bn==="Jackets"?"jackets":""),i.cat,i.plat,i.src,i.note].join(" ").toLowerCase();
 h+='<div class="card it" data-q="'+esc(qs)+'" data-c="'+esc(i.cat||"Clothing")+'" data-s="'+(sold?"sold":i.pu?"personal":"stock")+'" data-b="'+esc(i.bn||"")+'" data-k="'+kk+'" data-d="'+esc(i.bd||"")+'"'+(fm(qs,i.cat||"Clothes",sold?"sold":i.pu?"personal":"stock",i.bn||"",kk,i.bd||"")?'':' style="display:none"')+'><div class="row"><div>'+(i.photo?'<img src="'+i.photo+'" style="width:64px;height:64px;object-fit:cover;border-radius:8px;float:left;margin-right:10px">':'')+'<b>'+esc(i.name||"Untitled")+'</b><div class="mut">'+esc(i.sku?"#"+i.sku+" · ":"")+esc((binOf(i.bn)?"Bin "+binOf(i.bn)+" · ":(i.bn==="Jackets"?"Jackets · ":""))+(i.bin?i.bin+" · ":""))+esc((i.cat||"Clothes")+" · ")+esc(i.plat)+" · "+esc(i.acq||"Bought")+(i.bd?" "+esc(i.bd):" (no date)")+(i.src?" at "+esc(i.src):"")+'</div></div>'+
 '<span class="tag">'+(sold?"Sold":i.pu?"Personal use":"In stock")+'</span></div>'+
-'<div class="mut">Cost '+m(n(i.cost))+(i.pu?' · Personal use, removed '+esc(i.dr||"?")+' · $0 COGS, logged as owner\'s draw':'')+(sold?' · Sold '+m(n(i.price))+(i.so?' on '+esc(i.so):'')+(i.sd?' '+esc(i.sd):'')+' · Fees '+m(n(i.fees))+' · Ship '+m(n(i.ship)):'')+'</div>'+
+'<div class="mut">Cost '+m(n(i.cost))+(n(i.prep)?' + prep '+m(n(i.prep)):'')+(i.rcp?' · Receipt #'+esc(i.rcp):'')+(i.pu?' · Personal use, removed '+esc(i.dr||"?")+' · $0 COGS, logged as owner\'s draw':'')+(sold?' · Sold '+m(n(i.price))+(i.so?' on '+esc(i.so):'')+(i.sd?' '+esc(i.sd):'')+' · Fees '+m(n(i.fees))+' · Ship '+m(n(i.ship)):'')+'</div>'+(function(){var L=i.sku?S.exp.filter(function(x){return x.sku&&x.sku===i.sku&&!x.draw}):[];return L.length?'<div class="mut">Linked expenses: '+m(L.reduce(function(a,x){return a+n(x.a)},0))+' ('+L.map(function(x){return esc(x.c)}).join(", ")+')</div>':''})()+
 (sold?'<div class="'+(profit(i)>=0?"pos":"neg")+'"><b>Profit '+m(profit(i))+'</b>'+(n(i.price)>0?' <span class="mut">('+Math.round(profit(i)/n(i.price)*100)+'% margin'+(n(i.cost)>0?', '+Math.round(profit(i)/n(i.cost)*100)+'% return':'')+')</span>':'')+'</div>':'')+
 shipLine(i)+'<p>'+(sold||i.pu||sell===i.id?'':'<button class="b" onclick="sell=\''+i.id+'\';render()">Mark sold</button> ')+(sold?'<button class="b s" onclick="backStock(\''+i.id+'\')">'+(rtn===i.id?"Tap again to confirm":"Back in stock")+'</button> ':'')+(!sold&&!i.pu?'<button class="b s" onclick="usePU(\''+i.id+'\')">'+(PUC===i.id?"Tap again: move to personal use":"Personal use")+'</button> ':'')+(i.pu?'<button class="b s" onclick="unPU(\''+i.id+'\')">'+(PUC===i.id?"Tap again to confirm":"Back in stock")+'</button> ':'')+'<button class="b s" onclick="edit=\''+i.id+'\';sell=null;render();goTop()">Edit</button> <button class="b s" onclick="LT=LT===\''+i.id+'\'?null:\''+i.id+'\';render()">Listing text</button> <button class="b x" onclick="delItem(\''+i.id+'\')">'+(dl===i.id?"Tap again to delete":"Delete")+'</button></p>'+(sell===i.id&&!sold?sf(i):'')+(LT===i.id?lpanel(i):'')+'</div>'});
 return h}
@@ -191,7 +199,7 @@ sochips("s_o",plats(i.plat).length?plats(i.plat):PLATS,plats(i.plat).length===1?
 '<p><button class="b" onclick="saveSale(\''+i.id+'\')">Save sale</button> <button class="b s" onclick="sell=null;render()">Cancel</button></p>'}
 function saveSale(id){var p=$("s_p").value,d=$("s_d").value;if(p===""||!d||!$("s_o").value){alert("Enter the platform sold on, date sold and sale price");return}
 S.items.forEach(function(i){if(i.id===id){i.sd=d;i.so=$("s_o").value;i.price=p;i.fees=$("s_f").value;i.ship=$("s_s").value}});sell=null;save();render()}
-function saveItem(){var ex=S.items.filter(function(i){return i.id===edit})[0]||{};var o={id:edit||uid()};["name","sku","cat","bn","bin","acq","plat","bd","src","cost","sd","so","price","fees","ship","note","dr"].forEach(function(k){var el=$("a_"+k);o[k]=el?el.value:(ex[k]==null?"":ex[k])});
+function saveItem(){var ex=S.items.filter(function(i){return i.id===edit})[0]||{};var o={id:edit||uid()};["name","sku","cat","bn","bin","acq","plat","bd","src","cost","sd","so","price","fees","ship","note","dr","prep","rcp"].forEach(function(k){var el=$("a_"+k);o[k]=el?el.value:(ex[k]==null?"":ex[k])});
 if(o.cat!=="Clothes")o.bn="";o.sku=padSku(o.sku);var dup=S.items.filter(function(i){return i.id!==o.id&&o.sku&&i.sku===o.sku})[0];if(dup){alert("SKU "+o.sku+" is already used by "+(dup.name||"another item")+". Pick a different number.");return}o.photos=PHS.slice();o.photo=PHS[0]||"";var op=JSON.stringify(ex.photos||(ex.photo?[ex.photo]:[]));if(JSON.stringify(o.photos)!==op){o.pv=Date.now();DIRTY["i:"+o.id]=1}else o.pv=ex.pv;o.hp=o.photos.length?1:0;o.auto=!!(AUTO&&o.name===AT);if(!edit&&o.bn)S.lastBin=o.bn;if(!edit)S.lastSrc=o.src;if(!o.name.trim()&&!o.photo){alert("Add a title or a photo");return}
 if(ex.pu){o.pu=true;o.drId=ex.drId||"";if(!o.dr)o.dr=today()}else o.dr="";
 if(edit)S.items=S.items.map(function(i){return i.id===edit?o:i});else S.items.push(o);
@@ -278,17 +286,22 @@ return h}
 
 function exps(){var ex=EE&&S.exp.filter(function(x){return x.id===EE})[0]||{};var h='<div class="card"><div class="g">'+
 '<div><label>Date</label><input type="date" id="e_d" value="'+esc(ex.d||today())+'"></div>'+
-'<div><label>Amount ($)</label><input type="number" step="0.01" inputmode="decimal" id="e_a" value="'+esc(ex.a)+'"></div>'+
-'<div class="f"><label>Category</label><select id="e_c">'+opts(CATS.concat([DRAWP]),ex.c)+'</select><div class="mut">Pick "'+DRAWP+'" for personal purchases or transfers to yourself. Not deductible; it lowers business cash only.</div></div>'+
+'<div><label>Amount ($)</label><input type="number" step="0.01" inputmode="decimal" id="e_a" value="'+esc(ex.a)+'"><div class="mut">Enter the total receipt amount including 6% Maryland sales tax.</div></div>'+
+'<div class="f"><label>Category</label><select id="e_c" onchange="eqch()">'+opts(CATS.concat([DRAWP]),ex.c)+'</select><div class="mut">Pick "'+DRAWP+'" for personal purchases or transfers to yourself. Not deductible; it lowers business cash only.</div></div>'+
+'<div class="f" id="e_eq" style="display:'+(EQC.indexOf(ex.c||CATS[0])>-1?'':'none')+'"><div class="g"><div><label>Business use % (1\u2013100)</label><input type="number" min="1" max="100" step="1" inputmode="decimal" id="e_bu" value="'+esc(ex.bu==null||ex.bu===""?100:ex.bu)+'"></div><div><label>De minimis safe harbor ($2,500 or less)</label><select id="e_dm"><option value="">No</option><option value="1"'+(ex.dm?' selected':'')+'>Yes</option></select></div></div><div class="mut">80% on a $1,900 laptop = $1,520 deductible. Safe harbor is per item or invoice, $2,500 max.</div></div>'+
+'<div class="f"><label>Link to item SKU (optional, e.g. dry cleaning for one garment)</label><input id="e_sku" value="'+esc(ex.sku)+'" placeholder="0001\u20132000"></div>'+
 '<div class="f"><label>Description / vendor</label><input id="e_n" value="'+esc(ex.n)+'" placeholder="Poly mailers, Amazon"></div>'+
 '<div class="f"><label>Receipt photo (optional)</label><input type="file" accept="image/*" id="r_f" onchange="pickR(this)"><div id="r_pv">'+rpv()+'</div></div></div>'+
 '<p><button class="b" onclick="addExp()">'+(ex.id?"Update expense":"Add expense")+'</button>'+(ex.id?' <button class="b s" onclick="EE=null;RP=\'\';render()">Cancel</button>':'')+'</p></div>';
 S.exp.slice().sort(function(a,b){return a.d<b.d?1:-1}).forEach(function(x){
-h+='<div class="card"><div class="row"><div><b>'+m(n(x.a))+'</b> · '+esc(x.c)+'<div class="mut">'+esc(x.d)+' · '+esc(x.n)+(x.draw?' · <b>not deductible</b>':'')+'</div></div><div>'+(x.itemId?'':'<button class="b s" onclick="EE=\''+x.id+'\';RP=(S.exp.filter(function(y){return y.id===\''+x.id+'\'})[0]||{}).photo||\'\';render();goTo(\'e_a\')">Edit</button> ')+'<button class="b x" onclick="delE(\''+x.id+'\')">'+(edl===x.id?"Tap again to delete":"Delete")+'</button></div></div>'+(x.photo?'<img src="'+x.photo+'" onclick="RB=RB===\''+x.id+'\'?null:\''+x.id+'\';render()" style="margin-top:10px;border-radius:8px;'+(RB===x.id?'width:100%':'width:96px;height:96px;object-fit:cover')+'">':'')+'</div>'});
+h+='<div class="card"><div class="row"><div><b>'+m(n(x.a))+'</b> · '+esc(x.c)+'<div class="mut">'+esc(x.d)+' · '+esc(x.n)+(x.draw?' · <b>not deductible</b>':'')+(!x.draw&&bu(x)<1?' · '+Math.round(bu(x)*100)+'% business = '+m(ded(x)):'')+(x.dm?' · de minimis safe harbor':'')+(x.sku?' · SKU '+esc(x.sku)+(function(){var it=S.items.filter(function(i){return i.sku===x.sku})[0];return it?' ('+esc(it.name||'item')+')':''})():'')+'</div></div><div>'+(x.itemId?'':'<button class="b s" onclick="EE=\''+x.id+'\';RP=(S.exp.filter(function(y){return y.id===\''+x.id+'\'})[0]||{}).photo||\'\';render();goTo(\'e_a\')">Edit</button> ')+'<button class="b x" onclick="delE(\''+x.id+'\')">'+(edl===x.id?"Tap again to delete":"Delete")+'</button></div></div>'+(x.photo?'<img src="'+x.photo+'" onclick="RB=RB===\''+x.id+'\'?null:\''+x.id+'\';render()" style="margin-top:10px;border-radius:8px;'+(RB===x.id?'width:100%':'width:96px;height:96px;object-fit:cover')+'">':'')+'</div>'});
 return h}
+function eqch(){var e=$("e_eq");if(e)e.style.display=EQC.indexOf($("e_c").value)>-1?"":"none"}
 function addExp(){var a=n($("e_a").value);if(!a&&!RP){alert("Enter an amount or add a receipt photo");return}
-var o={d:$("e_d").value,a:a,c:$("e_c").value,n:$("e_n").value};
-if(EE){S.exp.forEach(function(x){if(x.id===EE){x.d=o.d;x.a=o.a;x.c=o.c;x.n=o.n;if(!x.itemId)x.draw=o.c===DRAWP?1:0;if((x.photo||"")!==RP){x.photo=RP;x.pv=RP?Date.now():0;x.hp=RP?1:0;if(RP)DIRTY["r:"+x.id]=1}}});EE=null}else{o.id=uid();if(o.c===DRAWP)o.draw=1;if(RP){o.photo=RP;o.pv=Date.now();o.hp=1;DIRTY["r:"+o.id]=1}S.exp.push(o)}RP="";save();render()}
+var o={d:$("e_d").value,a:a,c:$("e_c").value,n:$("e_n").value};var eqo=EQC.indexOf(o.c)>-1;o.bu=eqo?Math.min(100,Math.max(1,n($("e_bu").value)||100)):100;o.dm=false;
+if(eqo&&$("e_dm").value==="1"){if(a>2500)alert("The safe harbor only covers items or invoices of $2,500 or less, so this one was saved without it.");else o.dm=true}
+o.sku=($("e_sku").value||"").trim();if(o.sku){o.sku=padSku(o.sku);if(!S.items.some(function(i){return i.sku===o.sku}))alert("No item has SKU "+o.sku+" yet. Saved anyway.")}
+if(EE){S.exp.forEach(function(x){if(x.id===EE){x.d=o.d;x.a=o.a;x.c=o.c;x.n=o.n;x.bu=o.bu;x.dm=o.dm;x.sku=o.sku;if(!x.itemId)x.draw=o.c===DRAWP?1:0;if((x.photo||"")!==RP){x.photo=RP;x.pv=RP?Date.now():0;x.hp=RP?1:0;if(RP)DIRTY["r:"+x.id]=1}}});EE=null}else{o.id=uid();if(o.c===DRAWP)o.draw=1;if(RP){o.photo=RP;o.pv=Date.now();o.hp=1;DIRTY["r:"+o.id]=1}S.exp.push(o)}RP="";save();render()}
 function delE(id){if(edl!==id){edl=id;render();return}edl=null;S.exp=S.exp.filter(function(x){return x.id!==id});save();render()}
 
 var MT=["Business","Personal","Commute"];
@@ -334,9 +347,14 @@ S.miles.push({id:uid(),d:$("m_d").value,m:c.m,e:c.e,p:p,t:t});save();render()}
 var mdl=null,edl=null,rtn=null,MFD=null;
 function mfd(d){MFD=MFD===d?null:d;render()}
 var PUC=null,DRAWC="Owner's Draw (non-deductible)",DRAWP="Owner's Draw (Personal)";
-function syncDraw(i){var c=n(i.cost),nt="Inventory withdrawn for personal use \u2013 "+(i.name||"Untitled")+(i.sku?" / SKU #"+i.sku:"")+(i.rcp?" (Receipt #"+i.rcp+")":""),x=S.exp.filter(function(y){return y.id===i.drId||(y.draw&&y.itemId===i.id)})[0];
+function drawNote(i){return "Inventory withdrawn for personal use \u2013 "+(i.name||"Untitled")+(i.sku?" / SKU #"+i.sku:"")+(i.dr?" (removed "+i.dr+")":"")+(i.rcp?" (Receipt #"+i.rcp+")":"")}
+function fixDraws(){S.items.forEach(function(i){if(!i.pu)return;S.exp.forEach(function(x){if(x.draw&&x.itemId===i.id){var t=drawNote(i);if(x.n!==t)x.n=t}})})}
+function syncDraw(i){var c=n(i.cost),nt=drawNote(i),x=S.exp.filter(function(y){return y.id===i.drId||(y.draw&&y.itemId===i.id)})[0];
 if(c<=0){if(x){S.exp=S.exp.filter(function(y){return y!==x});i.drId=""}return}
 if(!x){x={id:uid(),draw:1,itemId:i.id};S.exp.push(x);i.drId=x.id}x.d=i.dr||today();x.a=c;x.c=DRAWC;x.n=nt;x.draw=1;x.itemId=i.id}
+function saveHO(){S.hoSq=S.hoSq||{};S.hoSq[yr]=Math.min(300,Math.max(0,n($("ho_s").value)));save();render()}
+function electionText(){return "Section 1.263(a)-1(f) De Minimis Safe Harbor Election\n\nTaxpayer name: [YOUR NAME]\nAddress: [YOUR ADDRESS]\nTaxpayer identification number: [SSN or EIN]\nTax year ended: December 31, "+yr+"\n\nThe taxpayer is a sole proprietor (Schedule C) with no applicable financial statement. The taxpayer is making the de minimis safe harbor election under Treas. Reg. \u00a7 1.263(a)-1(f) for the tax year ended December 31, "+yr+".\n\nThis statement is attached to the taxpayer\u2019s timely filed original federal income tax return (including extensions) for "+yr+"."}
+function copyElection(){var t=electionText(),e=$("el_t");function show(){e.style.display="block";e.value=t;e.select()}try{navigator.clipboard.writeText(t).then(function(){alert("Copied. Fill in your name, address and SSN/EIN before filing.")},show)}catch(x){show()}}
 function saveCash(){S.cashStart={a:$("cs_a").value,d:$("cs_d").value};save();render()}
 function usePU(id){if(PUC!==id){PUC=id;render();return}PUC=null;S.items.forEach(function(i){if(i.id!==id||i.sd||i.pu)return;i.pu=true;i.dr=today();syncDraw(i)});save();render()}
 function unPU(id){if(PUC!==id){PUC=id;render();return}PUC=null;S.items.forEach(function(i){if(i.id!==id||!i.pu)return;S.exp=S.exp.filter(function(y){return !(y.draw&&(y.id===i.drId||y.itemId===i.id))});i.pu=false;i.dr="";i.drId=""});save();render()}
@@ -373,7 +391,7 @@ BINS=[["Shirts",1],["Jeans",2],["Hoodies",3],["Sweaters",4],["Shorts",5],["Pants
 function binOf(c){for(var i=0;i<BINS.length;i++)if(BINS[i][0]===c)return BINS[i][1];return 0}
 var RSO=false;
 function rsold(){RSO=!RSO;FS=RSO?"sold":"";render()}
-function dsum(){if(!FD)return"";var L=S.items.filter(function(i){return FD==="__nodate"?!i.bd:i.bd===FD}),c=0,sold=0,sales=0,pr=0,fe=0;L.forEach(function(i){c+=n(i.cost);if(i.sd){sold++;sales+=n(i.price);pr+=profit(i);fe+=n(i.fees)+n(i.ship)}});
+function dsum(){if(!FD)return"";var L=S.items.filter(function(i){return FD==="__nodate"?!i.bd:i.bd===FD}),c=0,sold=0,sales=0,pr=0,fe=0;L.forEach(function(i){c+=tc(i);if(i.sd){sold++;sales+=n(i.price);pr+=profit(i);fe+=n(i.fees)+n(i.ship)}});
 return '<div style="margin-top:10px"><b>'+(FD==="__nodate"?"No date":esc(FD))+' total</b>'+st("Items",String(L.length),sold+" sold, "+(L.length-sold)+" in stock")+st("Total cost (all items)",m(c),"")+st("Sales so far",m(sales),"")+st("<b>Profit so far</b>","<b class=\""+(pr>=0?"pos":"neg")+"\">"+m(pr)+"</b>","sold items only")+st("Net after all costs",m(sales-fe-c),"sales \u2212 fees \u2212 shipping \u2212 cost of every item")+
 '<div style="margin-top:12px"><label>Change the cost of all '+L.length+' items from this day ($)</label><input type="number" step="0.01" inputmode="decimal" id="bc_v" value="'+esc(BCV)+'" oninput="BCV=this.value;BCC=null;bcl()" placeholder="e.g. 3.50"><p><button type="button" class="b s" id="bc_e" onclick="bulkCost(\'each\')">'+(BCC==="each"?"Tap again to confirm":"Set each item to this")+'</button> <button type="button" class="b s" id="bc_s" onclick="bulkCost(\'split\')">'+(BCC==="split"?"Tap again to confirm":"Split this total across them")+'</button></p><div class="mut">Replaces the cost on every item from this day, sold ones too, so profit updates.</div></div></div>'}
 var BCV="",BCC=null;
@@ -388,7 +406,7 @@ function dpick(b){BCC=null;BCV="";var d=b.getAttribute("data-d");FD=FD===d?"":d;
 function syncB(){document.querySelectorAll(".dc").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-d")===FD)});document.querySelectorAll(".bc").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-c")===FB)})}
 function bpick(b){var c=b.getAttribute("data-c");FB=FB===c?"":c;filt()}
 function nextSku(){var u={};S.items.forEach(function(i){if(/^\d{4}$/.test(i.sku||""))u[+i.sku]=1});for(var n=1;n<=2000;n++)if(!u[n])return("000"+n).slice(-4);return""}
-function mig(){if(S.rcp&&S.rcp.length){S.rcp.forEach(function(r){var ex=null;if(n(r.a)>0)S.exp.forEach(function(x){if(!ex&&x.d===r.d&&n(x.a)===n(r.a)&&!x.photo&&x.id!==r.id)ex=x});if(ex)S.exp=S.exp.filter(function(x){return x!==ex});S.exp.push({id:r.id,d:r.d,a:n(r.a),c:ex?ex.c:(RX[r.t]||"Other"),n:ex?ex.n:(r.n||r.t||"Receipt"),photo:r.photo,pv:r.pv,hp:r.hp})});S.rcp=[];save()}if(!S.jm){S.jm=1;S.items.forEach(function(i){if(!i.bn&&(i.cat||"Clothes")==="Clothes")i.bn="Jackets"})}S.items.forEach(function(i){if(i.bn==="Sports stuff")i.bn="";if(binOf(i.cat)&&!i.bn){i.bn=i.cat;i.cat="Clothes"}else if(i.cat==="Clothing"||i.cat==="Button ups"||i.cat==="Jackets")i.cat="Clothes"})}
+function mig(){fixDraws();if(S.rcp&&S.rcp.length){S.rcp.forEach(function(r){var ex=null;if(n(r.a)>0)S.exp.forEach(function(x){if(!ex&&x.d===r.d&&n(x.a)===n(r.a)&&!x.photo&&x.id!==r.id)ex=x});if(ex)S.exp=S.exp.filter(function(x){return x!==ex});S.exp.push({id:r.id,d:r.d,a:n(r.a),c:ex?ex.c:(RX[r.t]||"Other"),n:ex?ex.n:(r.n||r.t||"Receipt"),photo:r.photo,pv:r.pv,hp:r.hp})});S.rcp=[];save()}if(!S.jm){S.jm=1;S.items.forEach(function(i){if(!i.bn&&(i.cat||"Clothes")==="Clothes")i.bn="Jackets"})}S.items.forEach(function(i){if(i.bn==="Sports stuff")i.bn="";if(binOf(i.cat)&&!i.bn){i.bn=i.cat;i.cat="Clothes"}else if(i.cat==="Clothing"||i.cat==="Button ups"||i.cat==="Jackets")i.cat="Clothes"})}
 var FK=false;
 function setFK(){FK=/^\d+$/.test(FQ.trim())&&S.items.some(function(i){return /^\d+$/.test(i.sku||"")&&+i.sku===+FQ})}
 function fm(q,c,st,b,k,d){return(!FQ||(FK?k===String(+FQ):q.indexOf(FQ.toLowerCase())>-1))&&(!FC||c===FC)&&(!FB||b===FB)&&(!FD||(FD==="__nodate"?!d:d===FD))&&(!FS||st===FS)}
@@ -443,7 +461,7 @@ return '<div id="lt_p" style="margin-top:10px"><label>Draft for</label><div clas
 function lset(id,p){LP=p;var i=S.items.filter(function(x){return x.id===id})[0],x=ltext(i,p);$("lt_t").value=x.t;$("lt_d").value=x.d;$("lt_c").textContent=x.t.length+" characters";document.querySelectorAll("#lt_p .lc").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-p")===p)})}
 function cpT(id){var t=$(id);t.focus();t.select();try{document.execCommand("copy")}catch(e){}try{navigator.clipboard.writeText(t.value)}catch(e){}alert("Copied")}
 function qnet(y,m1,m2){function iq(d){if(!d||yrOf(d)!==y)return false;var mo=parseInt(d.slice(5,7));return mo>=m1&&mo<=m2}var v=0;
-S.items.forEach(function(i){if(i.sd&&iq(i.sd))v+=profit(i)});S.exp.forEach(function(x){if(iq(x.d)&&!x.draw)v-=n(x.a)});S.miles.forEach(function(x){if(iq(x.d)&&ty(x)==="Business")v-=x.m*rt(x.d)});return v}
+S.items.forEach(function(i){if(i.sd&&iq(i.sd))v+=profit(i)});S.exp.forEach(function(x){if(iq(x.d)&&!x.draw)v-=ded(x)});S.miles.forEach(function(x){if(iq(x.d)&&ty(x)==="Business")v-=x.m*rt(x.d)});return v}
 function btax(x,br){var t=0,lo=0;for(var i=0;i<br.length;i++){if(x>lo)t+=(Math.min(x,br[i][0])-lo)*br[i][1];lo=br[i][0]}return t}
 function taxOne(N,fs,O){var j=fs==="j",se=N>=400?N*0.9235*0.153:0,half=se/2,agi=N+O-half,std=j?32200:16100,ti=Math.max(0,agi-std),q=Math.min(0.2*Math.max(0,N-half),0.2*ti),tx=Math.max(0,ti-q);
 var br=j?[[24800,.10],[100800,.12],[211400,.22],[403550,.24],[512450,.32],[768700,.35],[1e12,.37]]:[[12400,.10],[50400,.12],[105700,.22],[201775,.24],[256225,.32],[640600,.35],[1e12,.37]];
@@ -463,7 +481,7 @@ var ss={};S.items.forEach(function(i){if(!i.sd||yrOf(i.sd)!==yr)return;var k=(i.
 var sk=Object.keys(ss).sort(function(a,b){return ss[b].p-ss[a].p});
 h+='<h2>Best sourcing spots, '+yr+'</h2><div class="card">'+(sk.length?sk.map(function(k,ix){var r=ss[k];return st(esc(k)+(ix===0&&r.p>0?' \u2605':''),m(r.p),r.c+' sold, '+m(r.p/r.c)+' avg'+(r.k>0?', '+Math.round(r.p/r.k*100)+'% return':''))}).join(""):'<div class="mut">Fill in \u201cWhere from\u201d on items and mark them sold.</div>')+'</div>';
 var fs=S.fs||"s",qs=[["Q1 (Jan\u2013Mar)",1,3,"Apr 15, "+yr],["Q2 (Apr\u2013May)",4,5,"Jun 15, "+yr],["Q3 (Jun\u2013Aug)",6,8,"Sep 15, "+yr],["Q4 (Sep\u2013Dec)",9,12,"Jan 15, "+(yr+1)]],cum=0,prev=0,tot=0,rowsH="";
-qs.forEach(function(q){var v=qnet(yr,q[1],q[2]);cum+=v;var cur=taxEst(cum,fs).t,a=Math.max(0,cur-prev);prev=Math.max(prev,cur);tot+=a;rowsH+=st(q[0],m(a),"profit "+m(v)+", due "+q[3])});
+qs.forEach(function(q,qi){var v=qnet(yr,q[1],q[2]);if(qi===qs.length-1)v-=hoAmt(yr,cum+v);cum+=v;var cur=taxEst(cum,fs).t,a=Math.max(0,cur-prev);prev=Math.max(prev,cur);tot+=a;rowsH+=st(q[0],m(a),"profit "+m(v)+", due "+q[3])});
 var E=taxEst(cum,fs);
 h+='<h2>Estimated taxes, '+yr+'</h2><div class="card"><div class="g"><div><label>Filing status</label><select onchange="S.fs=this.value;save();render()"><option value="s"'+(fs==="s"?' selected':'')+'>Single</option><option value="j"'+(fs==="j"?' selected':'')+'>Married filing jointly</option></select></div><div><label>County income tax rate (%)</label><input type="number" step="0.01" inputmode="decimal" value="'+(S.mdCty==null?3.2:S.mdCty)+'" onchange="S.mdCty=n(this.value);save();render()"></div><div class="f"><label>Other income this year (W-2 job, spouse, etc. $)</label><input type="number" inputmode="decimal" value="'+(S.oi||"")+'" placeholder="0 if resale is your only income" onchange="S.oi=n(this.value);save();render()"></div></div><div style="margin-top:10px">'
 +st("Net profit for the year",m(cum),"")+st("Self-employment tax",m(E.se),"")+st("Federal income tax",m(E.fed),"after standard deduction and QBI")+st("Maryland state + county",m(E.md),"brackets, std deduction, exemption")+st("<b>Total estimate</b>","<b>"+m(E.t)+"</b>",cum>0?Math.round(E.t/cum*100)+"% of profit":"")+'</div></div>'
@@ -473,15 +491,15 @@ h+='<h2>Sales by platform, '+yr+' (for 1099-K checks)</h2><div class="card">'+(O
 return h}
 function calc(){var sold=S.items.filter(function(i){return i.sd&&yrOf(i.sd)===yr}),
 r={sales:0,cogs:0,fees:0,ship:0,cnt:sold.length};
-sold.forEach(function(i){r.sales+=n(i.price);r.cogs+=n(i.cost);r.fees+=n(i.fees);r.ship+=n(i.ship)});
-r.oth=S.exp.filter(function(x){return yrOf(x.d)===yr&&!x.draw}).reduce(function(s,x){return s+n(x.a)},0);
+sold.forEach(function(i){r.sales+=n(i.price);r.cogs+=tc(i);r.fees+=n(i.fees);r.ship+=n(i.ship)});
+r.oth=S.exp.filter(function(x){return yrOf(x.d)===yr&&!x.draw}).reduce(function(s,x){return s+ded(x)},0);r.dm=0;r.dmN=0;S.exp.forEach(function(x){if(x.dm&&!x.draw&&yrOf(x.d)===yr&&n(x.a)<=2500){r.dm+=ded(x);r.dmN++}});
 r.mi=0;r.cm=0;r.pm=0;r.mid=0;S.miles.forEach(function(x){if(yrOf(x.d)!==yr)return;var t=ty(x);if(t==="Business"){r.mi+=x.m;r.mid+=x.m*rt(x.d)}else if(t==="Commute")r.cm+=x.m;else r.pm+=x.m});
-r.net=r.sales-r.cogs-r.fees-r.ship-r.oth-r.mid;
+r.netPre=r.sales-r.cogs-r.fees-r.ship-r.oth-r.mid;r.ho=hoAmt(yr,r.netPre);r.net=r.netPre-r.ho;
 r.se=r.net>400?r.net*0.9235*0.153:0;
 r.gp=0;r.pu=0;r.puN=0;S.items.forEach(function(i){if(i.bd&&yrOf(i.bd)===yr)r.gp+=n(i.cost);if(i.pu&&i.dr&&yrOf(i.dr)===yr){r.pu+=n(i.cost);r.puN++}});
 r.dd=0;r.di=0;S.exp.forEach(function(x){if(x.draw&&yrOf(x.d)===yr){if(x.itemId)r.di+=n(x.a);else r.dd+=n(x.a)}});
-var cs=S.cashStart||{};r.cashOn=!!(cs.d&&cs.a!==""&&cs.a!=null);if(r.cashOn){var c0=n(cs.a);S.items.forEach(function(i){if(i.bd&&i.bd>=cs.d)c0-=n(i.cost);if(i.sd&&i.sd>=cs.d)c0+=n(i.price)-n(i.fees)-n(i.ship)});S.exp.forEach(function(x){if(x.d>=cs.d&&!(x.draw&&x.itemId))c0-=n(x.a)});r.cash=c0}
-var stock=S.items.filter(function(i){return !i.sd&&!i.pu});r.stockN=stock.length;r.stockV=stock.reduce(function(s,i){return s+n(i.cost)},0);
+var cs=S.cashStart||{};r.cashOn=!!(cs.d&&cs.a!==""&&cs.a!=null);if(r.cashOn){var c0=n(cs.a);S.items.forEach(function(i){if(i.bd&&i.bd>=cs.d)c0-=tc(i);if(i.sd&&i.sd>=cs.d)c0+=n(i.price)-n(i.fees)-n(i.ship)});S.exp.forEach(function(x){if(x.d>=cs.d&&!(x.draw&&x.itemId))c0-=n(x.a)});r.cash=c0}
+var stock=S.items.filter(function(i){return !i.sd&&!i.pu});r.stockN=stock.length;r.stockV=stock.reduce(function(s,i){return s+tc(i)},0);
 return r}
 function rep(){var r=calc(),ys={};S.items.concat(S.exp,S.miles).forEach(function(x){var y=yrOf(x.sd||x.d||x.bd);if(y)ys[y]=1});ys[yr]=1;
 var h='<div class="card"><label>Tax year</label><select onchange="yr=parseInt(this.value);render()">'+Object.keys(ys).sort().reverse().map(function(y){return '<option'+(y==yr?" selected":"")+'>'+y+'</option>'}).join("")+'</select></div>'+
@@ -490,8 +508,8 @@ st("Gross sales ("+r.cnt+" items sold)",m(r.sales),"Sch. C line 1")+
 st("Cost of goods sold (what you paid)",m(-r.cogs),"Part III / line 4")+
 st("Platform fees on sales",m(-r.fees),"Line 10 / 16")+
 st("Shipping paid on sales",m(-r.ship),"Line 9 / 27a")+
-st("Other expenses (supplies, software…)",m(-r.oth),"Lines 8–27a")+
-st("Mileage ("+r.mi.toFixed(1)+" business mi, IRS rate by date)",m(-r.mid),"Line 9")+
+st("Other expenses (supplies, software…)",m(-r.oth),"Lines 8–27a, business-use share only")+st("\u00a0\u00a0of which De Minimis Safe Harbor Equipment (under $2,500)",m(r.dm),r.dmN+" item"+(r.dmN===1?"":"s")+", already included above")+
+st("Mileage ("+r.mi.toFixed(1)+" business mi, IRS rate by date)",m(-r.mid),"Line 9")+st("Home office, simplified method ("+Math.min(300,n((S.hoSq||{})[yr]))+" sq ft \u00d7 $5)",m(-r.ho),"Line 30")+
 '<div class="stat big"><span>Net profit</span><span class="'+(r.net>=0?"pos":"neg")+'">'+m(r.net)+'</span></div>'+
 st("Est. self-employment tax (15.3%)",m(r.se),"Sch. SE")+'</div>'+
 '<div class="card"><b>Unsold inventory</b><div class="mut">'+r.stockN+' items · '+m(r.stockV)+' at cost (not deductible until sold). Personal-use items are not counted.</div></div>'+
@@ -499,8 +517,10 @@ st("Est. self-employment tax (15.3%)",m(r.se),"Sch. SE")+'</div>'+
 '<div class="card"><b>Inventory Withdrawn for Personal Use (Owner\'s Draw)</b><div class="stat big"><span>'+r.puN+' item'+(r.puN===1?"":"s")+' removed in '+yr+'</span><span>'+m(r.pu)+'</span></div><div class="mut">Not deductible. Each one is logged in Expenses as an owner\'s draw so bank and card totals still reconcile.</div></div>'+
 '<div class="card"><b>Total Owner\'s Draws (Non-Deductible), '+yr+'</b>'+st("Cash / direct personal draws",m(r.dd),"")+st("Inventory withdrawn for personal use",m(r.di),"")+'<div class="stat big"><span>Total draws</span><span>'+m(r.dd+r.di)+'</span></div><div class="mut">None of this reduces Net profit, COGS or deductible expenses.</div></div>'+
 '<h2>Business cash (Chase) estimate</h2><div class="card"><div class="g"><div><label>Opening balance ($)</label><input type="number" step="0.01" inputmode="decimal" id="cs_a" value="'+esc((S.cashStart||{}).a)+'"></div><div><label>As of date</label><input type="date" id="cs_d" value="'+esc((S.cashStart||{}).d||"")+'"></div></div><p><button class="b s" onclick="saveCash()">Save</button></p>'+(r.cashOn?'<div class="stat big"><span>Estimated balance now</span><span>'+m(r.cash)+'</span></div><div class="mut">Opening balance + sales \u2212 fees \u2212 shipping \u2212 inventory bought \u2212 expenses \u2212 direct personal draws, all dated on or after the opening date. Items withdrawn for personal use were already paid for when bought, so they do not lower cash twice. Payout delays and anything not paid from this account will make it differ from the bank.</div>':'<div class="mut">Enter your balance on a date to start tracking. Personal draws you log in Expenses lower it.</div>')+'</div>';
-var byc={};S.exp.filter(function(x){return yrOf(x.d)===yr&&!x.draw}).forEach(function(x){byc[x.c]=(byc[x.c]||0)+n(x.a)});
-h+='<h2>Expenses by category</h2><div class="card">'+(Object.keys(byc).length?Object.keys(byc).map(function(k){return st(k,m(byc[k]),"")}).join(""):'<span class="mut">None yet</span>')+'</div>'+
+var byc={};S.exp.filter(function(x){return yrOf(x.d)===yr&&!x.draw}).forEach(function(x){byc[x.c]=(byc[x.c]||0)+ded(x)});
+h+='<h2>Home office (simplified method)</h2><div class="card"><label>Dedicated workspace / inventory rack area, sq ft (max 300), '+yr+'</label><input type="number" inputmode="decimal" id="ho_s" value="'+esc((S.hoSq||{})[yr])+'" placeholder="0" onchange="saveHO()"><div class="mut" style="margin-top:8px">$5 per sq ft, up to $1,500, and it cannot be more than your net profit before this deduction (it can\u2019t create a loss). This year: <b>'+m(r.ho)+'</b>. The space must be used regularly and exclusively for the business. It lowers taxable profit but does not change the Business cash estimate.</div></div>'+
+'<h2>De minimis safe harbor election</h2><div class="card"><div class="mut">'+r.dmN+' item'+(r.dmN===1?"":"s")+' ('+m(r.dm)+') marked De Minimis Safe Harbor in '+yr+'. This is the election to deduct small equipment purchases ($2,500 or less per item or invoice) instead of depreciating them. Attach the statement to your return for '+yr+'.</div><p><button class="b s" onclick="copyElection()">Copy IRS \u00a7 1.263(a)-1(f) Election Statement</button></p><textarea id="el_t" style="display:none;width:100%;height:150px"></textarea></div>'+
+'<h2>Expenses by category</h2><div class="card">'+(Object.keys(byc).length?Object.keys(byc).map(function(k){return st(k,m(byc[k]),"")}).join(""):'<span class="mut">None yet</span>')+'</div>'+
 '<h2>Google Sheet sync</h2><div class="card"><label>Web app URL</label><input id="c_u" value="'+esc(C.url||"")+'" placeholder="https://script.google.com/macros/s/.../exec"><label>Password</label><input id="c_t" type="password" value="'+esc(C.token||"")+'"><p><button class="b" onclick="conn()">Connect</button></p><div class="mut">Sync status shows under the tabs.</div></div>'+
 '<h2>Shipping email scan</h2><div class="card"><label>Shipping script URL</label><input id="sc_u" value="'+esc(SC.url||"")+'" placeholder="https://script.google.com/macros/s/.../exec"><label>Shipping script password</label><input id="sc_t" type="password" value="'+esc(SC.token||"")+'"><p><button class="b" onclick="shipConn()">Save</button></p><div class="mut">A separate small script that reads your shipping emails. Setup steps are on the Shipping tab. These two values stay on this device only.</div></div>'+
 '<h2>Tips</h2><div class="card mut">• Sales over the reporting threshold may arrive on a 1099-K; report all sales either way.<br>• Keep receipts and photos for 3+ years.<br>• Sourcing trips only count when tied to a business purpose; log them as you go.<br>• Quarterly estimated payments may be due if you owe $1,000+.</div>'+
