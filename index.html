@@ -238,8 +238,8 @@ if(sk){var f=S.items.filter(function(i){return i.sku&&parseInt(i.sku,10)===parse
 if(!d.title)return null;var best=null,bs=0.6;
 S.items.forEach(function(i){if(used[i.id])return;var sc=simil(i.name,d.title);if(sc>=bs){bs=sc;best=i}});
 return best}
-function mergeShip(list){S.ship=S.ship||{};
-list.forEach(function(d){var o=S.ship[d.tn]||{};
+function mergeShip(list){S.ship=S.ship||{};var HD=S.shipHide||{};
+list.forEach(function(d){if(HD[d.tn])return;var o=S.ship[d.tn]||{};
 var x=Object.assign({},o,{tn:d.tn,carrier:d.carrier,rank:d.rank||0,labelDate:d.labelDate,statusDate:d.statusDate,droppedDate:d.droppedDate||"",subject:d.subject,title:d.title||o.title||"",platform:d.platform,threadId:d.threadId,cost:d.cost!=null?d.cost:o.cost});
 if(x.manualDrop&&!x.droppedDate)x.droppedDate=o.droppedDate||"";
 if(x.itemId&&!x.manual){var cur=S.items.filter(function(i){return i.id===x.itemId})[0];if(!cur||(x.title&&simil(cur.name,x.title)<0.6))x.itemId=""}
@@ -248,7 +248,8 @@ S.ship[d.tn]=x});
 Object.keys(S.ship).forEach(function(k){var s=S.ship[k];if(s.rank>=4&&!s.itemId&&(s.statusDate||"")<agoStr(90))delete S.ship[k]})}
 function linkShip(tn,id){S.ship[tn].itemId=id||"";S.ship[tn].manual=!!id;save();render()}
 function markDrop(tn){S.ship[tn].manualDrop=true;S.ship[tn].droppedDate=today();save();render()}
-function rmShip(tn){if(SRM!==tn){SRM=tn;render();return}SRM=null;delete S.ship[tn];save();render()}
+function rmShip(tn){if(SRM!==tn){SRM=tn;render();return}SRM=null;S.shipHide=S.shipHide||{};S.shipHide[tn]=1;delete S.ship[tn];save();render()}
+function restoreShip(){S.shipHide={};save();checkMail()}
 function useCost(tn){var s=S.ship[tn],it=S.items.filter(function(i){return i.id===s.itemId})[0];if(!it||s.cost==null)return;
 if(n(it.ship)&&SUC!==tn){SUC=tn;render();return}SUC=null;it.ship=String(s.cost);save();render()}
 var SIM={};
@@ -282,6 +283,7 @@ if(!L.length&&ready)h+='<div class="card mut">No shipping emails found yet. Tap 
 var cs=agoStr(30),linked={};L.forEach(function(s){if(s.itemId)linked[s.itemId]=1});
 var nol=S.items.filter(function(i){return i.sd&&i.sd>=cs&&!linked[i.id]});
 if(nol.length)h+='<h2>Sold recently, no label linked</h2><div class="card">'+nol.map(function(i){return st((i.photo?'<img src="'+i.photo+'" style="width:36px;height:36px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">':'')+esc(i.name||"#"+i.sku),esc(i.sd),"")}).join("")+'<div class="mut" style="margin-top:8px">Link one above, or its label email may not have arrived or been recognized yet.</div></div>';
+var nh=Object.keys(S.shipHide||{}).length;if(nh)h+='<div class="card mut">'+nh+' removed label'+(nh===1?"":"s")+' stay hidden even when the email is found again. <button class="b s" onclick="restoreShip()">Show them again</button></div>';
 return h}
 
 function exps(){var ex=EE&&S.exp.filter(function(x){return x.id===EE})[0]||{};var h='<div class="card"><div class="g">'+
