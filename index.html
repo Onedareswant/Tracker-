@@ -329,10 +329,11 @@ var dm={};S.miles.forEach(function(x){var q=dm[x.d]||(dm[x.d]={c:0,m:0});q.c++;q
 if(MFD&&!dm[MFD])MFD=null;
 h+='<div class="card"><b>Date</b> <span class="mut">(tap a date to see everything from that day)</span><div class="cg" style="max-height:176px;overflow:auto">'+Object.keys(dm).sort().reverse().map(function(d){return '<button type="button" class="chip'+(MFD===d?' on':'')+'" onclick="mfd(\''+d+'\')">'+d+' ('+dm[d].c+' trip'+(dm[d].c>1?'s':'')+', '+r1(dm[d].m)+' mi)</button>'}).join("")+'</div>';
 if(MFD){var tb=0,tp=0,tc=0;S.miles.forEach(function(x){if(x.d!==MFD)return;var t=ty(x);if(t==="Business")tb+=x.m;else if(t==="Commute")tc+=x.m;else tp+=x.m});
-h+='<div style="margin-top:10px"><b>'+esc(MFD)+' total: '+r1(tb+tp+tc)+' mi</b>'+st("Business",r1(tb),"")+st("Deduction",m(tb*rt(MFD)),"")+(tp?st("Personal",r1(tp),""):"")+(tc?st("Commute",r1(tc),""):"")+'</div>'}
+h+='<div style="margin-top:10px"><b>'+esc(MFD)+' total: '+r1(tb+tp+tc)+' mi</b>'+st("Business",r1(tb),"")+st("Deduction",m(tb*rt(MFD)),"")+(tp?st("Personal",r1(tp),""):"")+(tc?st("Commute",r1(tc),""):"")+(S.miles.filter(function(x){return x.d===MFD}).length>1?'<p><button class="b s" onclick="selDay()">Select all trips on this day to combine</button></p>':'')+'</div>'}
 h+='</div>';
 trips().reverse().forEach(function(x){if(MFD&&x.d!==MFD)return;var t=ty(x);
-h+='<div class="card"><div class="row"><div><b>'+x.m+' mi</b> · '+(t==="Business"?m(x.m*rt(x.d)):"no deduction")+'<div class="mut">'+esc(x.d)+' · '+esc(x.p)+(x.e!=null?' · odo '+x.e:'')+'</div></div><div><button class="b s" onclick="ME=\''+x.id+'\';render();goTo(\'m_m\')">Edit</button> <button class="b s" onclick="cycM(\''+x.id+'\')">'+t+'</button> <button class="b x" onclick="delM(\''+x.id+'\')">'+(mdl===x.id?"Tap again to delete":"×")+'</button></div></div></div>'});
+h+='<div class="card"><div class="row"><div><input type="checkbox" aria-label="Select trip" '+(MSEL[x.id]?'checked ':'')+'onchange="msel(\''+x.id+'\')" style="width:22px;height:22px;vertical-align:middle;margin:0 8px 0 0"><b>'+x.m+' mi</b> · '+(t==="Business"?m(x.m*rt(x.d)):"no deduction")+'<div class="mut">'+esc(x.d)+' · '+esc(x.p)+(x.e!=null?' · odo '+x.e:'')+'</div></div><div><button class="b s" onclick="ME=\''+x.id+'\';render();goTo(\'m_m\')">Edit</button> <button class="b s" onclick="cycM(\''+x.id+'\')">'+t+'</button> <button class="b x" onclick="delM(\''+x.id+'\')">'+(mdl===x.id?"Tap again to delete":"×")+'</button></div></div></div>'});
+h+='<div id="mb_c" style="position:sticky;bottom:10px;z-index:5">'+mbar()+'</div>';
 return h}
 var MPE=false,MPD=null;
 function mpcard(){var L=S.mp||[];return '<div class="card"><b>Saved trips</b> <span class="mut">(tap one to fill in the name and miles)</span>'+(L.length?'<div class="cg">'+L.map(function(x){return '<button type="button" class="chip'+(MPE&&MPD===x.id?' on':'')+'" onclick="'+(MPE?'mpDel':'mpUse')+'(\''+x.id+'\')">'+(MPE?(MPD===x.id?'Tap again to delete':'\u00d7 '+esc(x.n)):esc(x.n)+' \u00b7 '+x.m+' mi')+'</button>'}).join("")+'</div>':'<div class="mut" style="margin-top:6px">None yet. Type a purpose and miles in the form above, then tap Save current as a saved trip.</div>')+'<p><button type="button" class="b s" onclick="mpSave()">Save current as a saved trip</button>'+(L.length?' <button type="button" class="b s" onclick="MPE=!MPE;MPD=null;mpRef()">'+(MPE?"Done":"Edit saved")+'</button>':'')+'</p></div>'}
@@ -341,6 +342,29 @@ function mpUse(id){var x=(S.mp||[]).filter(function(y){return y.id===id})[0];if(
 function mpSave(){var nm=$("m_p").value.trim(),c=mcalc();if(!nm||!c||!(c.m>0)){alert("Type the purpose and the miles in the form first");return}
 S.mp=(S.mp||[]).filter(function(y){return y.n.toLowerCase()!==nm.toLowerCase()});S.mp.push({id:uid(),n:nm,m:c.m});save();mpRef();alert("Saved \u201c"+nm+"\u201d")}
 function mpDel(id){if(MPD!==id){MPD=id;mpRef();return}MPD=null;S.mp=(S.mp||[]).filter(function(y){return y.id!==id});if(!S.mp.length)MPE=false;save();mpRef()}
+var MSEL={},MUNDO=null,MMSG="";
+function mbar(){var ids={};S.miles.forEach(function(x){ids[x.id]=1});Object.keys(MSEL).forEach(function(k){if(!ids[k])delete MSEL[k]});
+var L=S.miles.filter(function(x){return MSEL[x.id]}),tot=0;L.forEach(function(x){tot+=x.m});
+var o=MMSG?'<div class="mut" style="margin-bottom:6px">'+esc(MMSG)+'</div>':'';
+if(L.length>1)return '<div class="card" style="border-color:var(--ac,#4db68c)">'+o+'<b>'+L.length+' trips selected, '+r1(tot)+' mi</b><p><button class="b" onclick="combineM()">Combine into one trip</button> <button class="b s" onclick="MSEL={};MMSG=\'\';mbRef()">Clear</button></p></div>';
+if(MUNDO)return '<div class="card">'+o+'<button class="b s" onclick="undoCombine()">Undo last combine</button></div>';
+return L.length||MMSG?'<div class="card">'+o+(L.length?'<div class="mut">Tick one more trip from the same day to combine.</div>':'')+'</div>':''}
+function mbRef(){var e=$("mb_c");if(e)e.innerHTML=mbar()}
+function msel(id){if(MSEL[id])delete MSEL[id];else MSEL[id]=1;MMSG="";mbRef()}
+function selDay(){MSEL={};S.miles.forEach(function(x){if(x.d===MFD)MSEL[x.id]=1});MMSG="";render()}
+function undoCombine(){if(!MUNDO)return;S.miles=MUNDO;MUNDO=null;MMSG="";MSEL={};save();render()}
+function combineM(){var L=S.miles.filter(function(x){return MSEL[x.id]});if(L.length<2)return;
+var d=L[0].d,t=ty(L[0]);
+if(L.some(function(x){return x.d!==d})){MMSG="Pick trips from the same day. Combining different days would change your dates.";mbRef();return}
+if(L.some(function(x){return ty(x)!==t})){MMSG="These are mixed Business, Personal and Commute. Tap the type button on a trip to change it so they match, then combine.";mbRef();return}
+var order=trips(),o=S.startOdo,after={};order.forEach(function(x){if(x.d>=S.startDate)o=x.e!=null?x.e:o+x.m;after[x.id]=o});
+var pos=order.map(function(x){return x.id}),sel=order.filter(function(x){return MSEL[x.id]}),i0=pos.indexOf(sel[0].id),i1=pos.indexOf(sel[sel.length-1].id),contig=(i1-i0+1)===sel.length;
+var last=sel[sel.length-1],anyE=sel.some(function(x){return x.e!=null}),tot=0,ps=[];
+sel.forEach(function(x){tot+=x.m;var p=(x.p||"").trim();if(p&&ps.indexOf(p)<0)ps.push(p)});
+var keep=sel[0];MUNDO=JSON.parse(JSON.stringify(S.miles));
+S.miles=S.miles.filter(function(x){return !MSEL[x.id]||x.id===keep.id});
+S.miles.forEach(function(x){if(x.id===keep.id){x.m=r1(tot);x.p=ps.join(" + ").slice(0,200);x.t=t;x.e=(contig&&anyE&&x.d>=S.startDate)?after[last.id]:null}});
+MSEL={};MMSG="Combined "+sel.length+" trips into one ("+r1(tot)+" mi).";save();render()}
 function cycM(id){S.miles.forEach(function(x){if(x.id===id)x.t=MT[(MT.indexOf(ty(x))+1)%3]});save();render()}
 function addM(t){if(ME){var m=n($("m_m").value),p0=$("m_p").value.trim(),d0=$("m_d").value;if(!(m>0)||!p0||!d0){alert("Enter a date, a purpose and the miles");return}
 S.miles.forEach(function(x){if(x.id===ME){if(m!==x.m)x.e=null;x.m=m;x.d=d0;x.p=p0;x.t=t}});ME=null;save();render();return}
