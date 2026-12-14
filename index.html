@@ -361,9 +361,10 @@ var order=trips(),o=S.startOdo,after={};order.forEach(function(x){if(x.d>=S.star
 var pos=order.map(function(x){return x.id}),sel=order.filter(function(x){return MSEL[x.id]}),i0=pos.indexOf(sel[0].id),i1=pos.indexOf(sel[sel.length-1].id),contig=(i1-i0+1)===sel.length;
 var last=sel[sel.length-1],anyE=sel.some(function(x){return x.e!=null}),tot=0,ps=[];
 sel.forEach(function(x){tot+=x.m;var p=(x.p||"").trim();if(p&&ps.indexOf(p)<0)ps.push(p)});
-var keep=sel[0];MUNDO=JSON.parse(JSON.stringify(S.miles));
+var keep=last,odo0=curOdo();MUNDO=JSON.parse(JSON.stringify(S.miles));
 S.miles=S.miles.filter(function(x){return !MSEL[x.id]||x.id===keep.id});
-S.miles.forEach(function(x){if(x.id===keep.id){x.m=r1(tot);x.p=ps.join(" + ").slice(0,200);x.t=t;x.e=(contig&&anyE&&x.d>=S.startDate)?after[last.id]:null}});
+S.miles.forEach(function(x){if(x.id===keep.id){x.m=r1(tot);x.p=ps.join(" + ").slice(0,200);x.t=t;x.e=((anyE||!contig)&&x.d>=S.startDate)?after[last.id]:null}});
+if(curOdo()!==odo0){S.miles=MUNDO;MUNDO=null;MMSG="Couldn't combine these without changing your odometer, so nothing was changed.";MSEL={};save();render();return}
 MSEL={};MMSG="Combined "+sel.length+" trips into one ("+r1(tot)+" mi).";save();render()}
 function cycM(id){S.miles.forEach(function(x){if(x.id===id)x.t=MT[(MT.indexOf(ty(x))+1)%3]});save();render()}
 function addM(t){if(ME){var m=n($("m_m").value),p0=$("m_p").value.trim(),d0=$("m_d").value;if(!(m>0)||!p0||!d0){alert("Enter a date, a purpose and the miles");return}
