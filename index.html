@@ -50,6 +50,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);border-color
 .chip.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
 .cg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:6px}
 .cg>.chip:last-child:nth-child(odd){grid-column:1/-1}
+.kg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kp{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;min-width:0}.kv{font-size:22px;font-weight:700;margin:2px 0;overflow-wrap:anywhere}.bar{height:5px;border-radius:3px;background:var(--ac);opacity:.5;margin:0 0 4px}
 </style>
 </head>
 <body>
@@ -123,6 +124,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return
 function today(){var d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
 var EQC=["Photo & lighting gear","Software & subscriptions","Office & computer equipment"];
 function tc(i){return n(i.cost)+n(i.prep)}
+function pcs(i){return !!(i&&i.pcs&&i.acq==="Already owned")}
 function bu(x){var v=(x.bu===undefined||x.bu===null||x.bu==="")?100:n(x.bu);return Math.min(100,Math.max(1,v))/100}
 function ded(x){return x.draw?0:n(x.a)*bu(x)}
 function hoAmt(y,net){var sq=Math.min(300,Math.max(0,n((S.hoSq||{})[y])));return Math.min(sq*5,1500,Math.max(0,net))}
@@ -149,6 +151,7 @@ var h='<div class="card"><b>Bulk haul cost helper</b><div class="g">'+
 '<div class="f"><button class="b" style="width:100%" onclick="saveItem()">'+(e.id?"Update item":"Add item")+'</button></div>'+
 pchips(e.plat)+
 '<div class="f"><label>How you got it</label><select id="a_acq" onchange="acqch()">'+opts(ACQ,e.acq||"Bought")+'</select></div>'+
+'<div class="f" id="cl_f" style="display:'+((e.acq||"Bought")==="Already owned"?"block":"none")+'"><label>Original personal cost / est. value ($, optional)</label><input type="number" step="0.01" inputmode="decimal" id="a_ov" value="'+esc(e.ov)+'"><label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="a_pcs" style="width:22px;height:22px;flex:none;margin:0"'+(e.pcs?' checked':'')+'><span>Personal closet sale (sold at a loss \u2014 exclude from Schedule C)</span></label><div class="mut">Checked items stay out of Gross sales, COGS, Net profit and self-employment tax. They still show in Sales by platform for 1099-K checks and in the cash estimate.</div></div>'+
 srcBox(e)+
 '<div><label class="lr">Date acquired <button type="button" class="lk" onclick="$(\'a_bd\').value=\'\';if(!edit)setAD(\'\')">No date</button></label><input type="date" id="a_bd" value="'+(e.id?esc(e.bd):adv())+'" onchange="if(!edit)setAD(this.value)"></div>'+
 '<div><label>Cost paid ($)</label><input type="number" step="0.01" inputmode="decimal" id="a_cost" value="'+esc(e.cost!=null&&e.cost!==""?e.cost:hav())+'"><div class="mut">Enter the total receipt amount including 6% Maryland sales tax.</div></div>'+
@@ -184,7 +187,7 @@ PLATS.map(function(p){return '<button type="button" class="chip pc'+(a.indexOf(p
 '</div><input type="hidden" id="a_plat" value="'+esc(a.join(", "))+'"></div>'}
 function sochips(id,list,v){return '<div class="f"><label>Sold on (tap to select)</label><div id="'+id+'c" class="cg">'+list.map(function(p){return '<button type="button" class="chip'+(p===v?' on':'')+'" data-p="'+esc(p)+'" onclick="sopick(\''+id+'\',this)">'+esc(p)+'</button>'}).join("")+'</div><input type="hidden" id="'+id+'" value="'+esc(v)+'"></div>'}
 function sopick(id,b){var on=b.classList.contains("on");document.querySelectorAll("#"+id+"c .chip").forEach(function(c){c.classList.remove("on")});if(!on)b.classList.add("on");$(id).value=on?"":b.getAttribute("data-p")}
-function acqch(){var a=$("a_acq").value;if(a==="Bought"){if(!$("a_bd").value)$("a_bd").value=adv()||today();if($("a_cost").value==="0")$("a_cost").value=hav()}else{$("a_bd").value="";$("a_cost").value="0"}}
+function acqch(){var a=$("a_acq").value;var cf=$("cl_f");if(cf)cf.style.display=a==="Already owned"?"block":"none";if(a==="Bought"){if(!$("a_bd").value)$("a_bd").value=adv()||today();if($("a_cost").value==="0")$("a_cost").value=hav()}else{$("a_bd").value="";$("a_cost").value="0"}}
 function pm(a,s){return a.length===s.length&&s.every(function(x){return a.indexOf(x)>-1})}
 function psync(){var a=[];document.querySelectorAll("#a_pc .pc.on").forEach(function(b){a.push(b.getAttribute("data-p"))});$("a_plat").value=a.join(", ");document.querySelectorAll("#a_pc .pre").forEach(function(b){b.classList.toggle("on",pm(a,b.getAttribute("data-s").split(",")))})}
 function ptog(b){b.classList.toggle("on");psync()}
@@ -199,7 +202,7 @@ sochips("s_o",plats(i.plat).length?plats(i.plat):PLATS,plats(i.plat).length===1?
 '<p><button class="b" onclick="saveSale(\''+i.id+'\')">Save sale</button> <button class="b s" onclick="sell=null;render()">Cancel</button></p>'}
 function saveSale(id){var p=$("s_p").value,d=$("s_d").value;if(p===""||!d||!$("s_o").value){alert("Enter the platform sold on, date sold and sale price");return}
 S.items.forEach(function(i){if(i.id===id){i.sd=d;i.so=$("s_o").value;i.price=p;i.fees=$("s_f").value;i.ship=$("s_s").value}});sell=null;save();render()}
-function saveItem(){var ex=S.items.filter(function(i){return i.id===edit})[0]||{};var o={id:edit||uid()};["name","sku","cat","bn","bin","acq","plat","bd","src","cost","sd","so","price","fees","ship","note","dr","prep","rcp"].forEach(function(k){var el=$("a_"+k);o[k]=el?el.value:(ex[k]==null?"":ex[k])});
+function saveItem(){var ex=S.items.filter(function(i){return i.id===edit})[0]||{};var o={id:edit||uid()};["name","sku","cat","bn","bin","acq","plat","bd","src","cost","sd","so","price","fees","ship","note","dr","prep","rcp","ov"].forEach(function(k){var el=$("a_"+k);o[k]=el?el.value:(ex[k]==null?"":ex[k])});o.pcs=o.acq==="Already owned"&&($("a_pcs")?$("a_pcs").checked:!!ex.pcs);if(!o.pcs)delete o.pcs;if(o.ov==="")delete o.ov;
 if(o.cat!=="Clothes")o.bn="";o.sku=padSku(o.sku);var dup=S.items.filter(function(i){return i.id!==o.id&&o.sku&&i.sku===o.sku})[0];if(dup){alert("SKU "+o.sku+" is already used by "+(dup.name||"another item")+". Pick a different number.");return}o.photos=PHS.slice();o.photo=PHS[0]||"";var op=JSON.stringify(ex.photos||(ex.photo?[ex.photo]:[]));if(JSON.stringify(o.photos)!==op){o.pv=Date.now();DIRTY["i:"+o.id]=1}else o.pv=ex.pv;o.hp=o.photos.length?1:0;o.auto=!!(AUTO&&o.name===AT);if(!edit&&o.bn)S.lastBin=o.bn;if(!edit)S.lastSrc=o.src;if(!o.name.trim()&&!o.photo){alert("Add a title or a photo");return}
 if(ex.pu){o.pu=true;o.drId=ex.drId||"";if(!o.dr)o.dr=today()}else o.dr="";
 if(edit)S.items=S.items.map(function(i){return i.id===edit?o:i});else S.items.push(o);
@@ -488,7 +491,7 @@ return '<div id="lt_p" style="margin-top:10px"><label>Draft for</label><div clas
 function lset(id,p){LP=p;var i=S.items.filter(function(x){return x.id===id})[0],x=ltext(i,p);$("lt_t").value=x.t;$("lt_d").value=x.d;$("lt_c").textContent=x.t.length+" characters";document.querySelectorAll("#lt_p .lc").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-p")===p)})}
 function cpT(id){var t=$(id);t.focus();t.select();try{document.execCommand("copy")}catch(e){}try{navigator.clipboard.writeText(t.value)}catch(e){}alert("Copied")}
 function qnet(y,m1,m2){function iq(d){if(!d||yrOf(d)!==y)return false;var mo=parseInt(d.slice(5,7));return mo>=m1&&mo<=m2}var v=0;
-S.items.forEach(function(i){if(i.sd&&iq(i.sd))v+=profit(i)});S.exp.forEach(function(x){if(iq(x.d)&&!x.draw)v-=ded(x)});S.miles.forEach(function(x){if(iq(x.d)&&ty(x)==="Business")v-=x.m*rt(x.d)});return v}
+S.items.forEach(function(i){if(i.sd&&iq(i.sd)&&!pcs(i))v+=profit(i)});S.exp.forEach(function(x){if(iq(x.d)&&!x.draw)v-=ded(x)});S.miles.forEach(function(x){if(iq(x.d)&&ty(x)==="Business")v-=x.m*rt(x.d)});return v}
 function btax(x,br){var t=0,lo=0;for(var i=0;i<br.length;i++){if(x>lo)t+=(Math.min(x,br[i][0])-lo)*br[i][1];lo=br[i][0]}return t}
 function taxOne(N,fs,O){var j=fs==="j",se=N>=400?N*0.9235*0.153:0,half=se/2,agi=N+O-half,std=j?32200:16100,ti=Math.max(0,agi-std),q=Math.min(0.2*Math.max(0,N-half),0.2*ti),tx=Math.max(0,ti-q);
 var br=j?[[24800,.10],[100800,.12],[211400,.22],[403550,.24],[512450,.32],[768700,.35],[1e12,.37]]:[[12400,.10],[50400,.12],[105700,.22],[201775,.24],[256225,.32],[640600,.35],[1e12,.37]];
@@ -496,7 +499,96 @@ var fed=btax(tx,br),A=Math.max(0,agi),sd=Math.min(Math.max(0.15*A,j?3600:1800),j
 mb=j?[[1000,.02],[2000,.03],[3000,.04],[150000,.0475],[175000,.05],[225000,.0525],[300000,.055],[600000,.0575],[1200000,.0625],[1e12,.065]]:[[1000,.02],[2000,.03],[3000,.04],[100000,.0475],[125000,.05],[150000,.0525],[250000,.055],[500000,.0575],[1000000,.0625],[1e12,.065]];
 return{se:se,fed:fed,md:btax(mt,mb)+mt*(n(S.mdCty==null?3.2:S.mdCty)/100)}}
 function taxEst(N,fs){if(N<=0)return{se:0,fed:0,md:0,t:0};var O=Math.max(0,n(S.oi)),a=taxOne(N,fs,O),z=O>0?taxOne(0,fs,O):{fed:0,md:0},fed=Math.max(0,a.fed-z.fed),md=Math.max(0,a.md-z.md);return{se:a.se,fed:fed,md:md,t:a.se+fed+md}}
-function ins(){var tr=S.taxRate==null?10:S.taxRate,se=0.9235*0.153,td=today(),ys={};S.items.concat(S.exp,S.miles).forEach(function(x){var y=yrOf(x.sd||x.d||x.bd);if(y)ys[y]=1});ys[yr]=1;
+var AN={sv:"an",v:"week",r:"30",a:"",b:"",x:1,c:"p",all:0};
+var WDN=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],MONN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function okd(s){return /^\d{4}-\d\d-\d\d$/.test(s||"")}
+function dN(s){var p=String(s).split("-");return Math.floor(Date.UTC(+p[0],+p[1]-1,+p[2])/864e5)}
+function dS(k){return new Date(k*864e5).toISOString().slice(0,10)}
+function wd(k){return(k+3)%7}
+function mStart(k){var d=new Date(k*864e5);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/864e5}
+function mNext(k){var d=new Date(k*864e5);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)/864e5}
+function bkOf(k,v){return v==="day"?k:v==="week"?k-wd(k):mStart(k)}
+function bkNext(k,v){return v==="day"?k+1:v==="week"?k+7:mNext(k)}
+function bkLbl(k,v){var s=dS(k),mo=MONN[+s.slice(5,7)-1];return v==="month"?mo+" "+s.slice(2,4).replace(/^/,"\u2019"):mo+" "+(+s.slice(8))}
+function shiftY(s){var p=s.split("-");return(p[0]-1)+"-"+p[1]+"-"+(p[1]==="02"&&p[2]==="29"?"28":p[2])}
+function anRange(){var td=dN(today()),r=AN.r,s=td,e=td;
+if(r==="7")s=td-6;else if(r==="30")s=td-29;else if(r==="90")s=td-89;else if(r==="wk")s=td-wd(td);else if(r==="mo")s=mStart(td);else if(r==="yr")s=dN(today().slice(0,4)+"-01-01");
+else if(r==="all"){s=td;S.items.forEach(function(i){if(i.sd&&okd(i.sd)&&!pcs(i))s=Math.min(s,dN(i.sd))});S.exp.forEach(function(x){if(!x.draw&&okd(x.d))s=Math.min(s,dN(x.d))});S.miles.forEach(function(x){if(okd(x.d))s=Math.min(s,dN(x.d))})}
+else{s=okd(AN.a)?dN(AN.a):td-29;e=okd(AN.b)?dN(AN.b):td;if(s>e){var t=s;s=e;e=t}}
+return{s:s,e:e}}
+function anPrev(R){if(AN.r==="all")return null;var L=R.e-R.s+1,r=AN.r;
+if(AN.c==="y")return{s:dN(shiftY(dS(R.s))),e:dN(shiftY(dS(R.e)))};
+if(r==="wk")return{s:R.s-7,e:R.s-7+L-1};
+if(r==="mo"){var ps=mStart(R.s-1);return{s:ps,e:Math.min(ps+L-1,R.s-1)}}
+if(r==="yr"){var y=+dS(R.s).slice(0,4)-1,p0=dN(y+"-01-01");return{s:p0,e:Math.min(p0+L-1,dN(y+"-12-31"))}}
+return{s:R.s-L,e:R.s-1}}
+function anAgg(s,e){var o={sales:0,cnt:0,cogs:0,fees:0,ship:0,exp:0,mi:0};
+S.items.forEach(function(i){if(!i.sd||!okd(i.sd)||pcs(i))return;var k=dN(i.sd);if(k<s||k>e)return;o.cnt++;o.sales+=n(i.price);o.cogs+=tc(i);o.fees+=n(i.fees);o.ship+=n(i.ship)});
+S.exp.forEach(function(x){if(x.draw||!okd(x.d))return;var k=dN(x.d);if(k>=s&&k<=e)o.exp+=ded(x)});
+S.miles.forEach(function(x){if(ty(x)!=="Business"||!okd(x.d))return;var k=dN(x.d);if(k>=s&&k<=e)o.mi+=x.m*rt(x.d)});
+o.ip=o.sales-o.cogs-o.fees-o.ship;o.profit=o.ip-(AN.x?o.exp+o.mi:0);return o}
+function anBuckets(s,e,v){var B=[],M={};for(var k=bkOf(s,v);k<=e;k=bkNext(k,v)){var b={k:k,sales:0,cnt:0,ip:0,ex:0};B.push(b);M[k]=b}
+S.items.forEach(function(i){if(!i.sd||!okd(i.sd)||pcs(i))return;var d=dN(i.sd);if(d<s||d>e)return;var b=M[bkOf(d,v)];b.cnt++;b.sales+=n(i.price);b.ip+=n(i.price)-tc(i)-n(i.fees)-n(i.ship)});
+if(AN.x){S.exp.forEach(function(x){if(x.draw||!okd(x.d))return;var d=dN(x.d);if(d<s||d>e)return;M[bkOf(d,v)].ex+=ded(x)});S.miles.forEach(function(x){if(ty(x)!=="Business"||!okd(x.d))return;var d=dN(x.d);if(d<s||d>e)return;M[bkOf(d,v)].ex+=x.m*rt(x.d)})}
+B.forEach(function(b){b.profit=b.ip-b.ex});return B}
+function pcv(a,b){if(!b)return a?"new":"\u2014";var p=(a-b)/Math.abs(b)*100;return(p>=0?"+":"")+p.toFixed(1)+"%"}
+function pcl(a,b,rev){if(a===b||(!b&&!a))return"mut";return((a>b)!==!!rev)?"pos":"neg"}
+function anKp(l,a,b,P,mn){var f=function(x){return mn?m(x):String(Math.round(x*100)/100)};
+return '<div class="kp"><div class="mut">'+l+'</div><div class="kv">'+f(a)+'</div>'+(P?'<div class="'+pcl(a,b)+'" style="font-weight:600">'+(a>b?"\u25b2 ":a<b?"\u25bc ":"")+pcv(a,b)+'</div><div class="mut">vs '+f(b)+'</div>':'<div class="mut">&nbsp;</div>')+'</div>'}
+function anChart(B,v){var cnt=B.length,bw=v==="day"?16:v==="week"?30:46;bw=Math.max(bw,Math.min(60,Math.floor(320/Math.max(1,cnt))));var W=Math.max(320,cnt*bw),H=180,pt=16,pb=24,ph=H-pt-pb,mx=0,mn=0;
+B.forEach(function(b){mx=Math.max(mx,b.sales,b.profit);mn=Math.min(mn,b.profit)});if(mx<=mn)mx=mn+1;
+function y(z){return pt+ph*(1-(z-mn)/(mx-mn))}
+var bars="",pts=[],lab="",st0=Math.max(1,Math.ceil(54/bw));
+B.forEach(function(b,i){var x=i*bw,y0=y(0),y1=y(b.sales);bars+='<rect x="'+(x+bw*.15).toFixed(1)+'" y="'+Math.min(y0,y1).toFixed(1)+'" width="'+(bw*.7).toFixed(1)+'" height="'+Math.max(0,Math.abs(y0-y1)).toFixed(1)+'" fill="var(--ac)" opacity=".35"><title>'+bkLbl(b.k,v)+': '+m(b.sales)+' sales, '+b.cnt+' sold, '+m(b.profit)+' profit</title></rect>';pts.push((x+bw/2).toFixed(1)+","+y(b.profit).toFixed(1));
+if(i%st0===0)lab+='<text x="'+(x+bw/2).toFixed(1)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+bkLbl(b.k,v)+'</text>'});
+var dots=cnt<=45?pts.map(function(p){var q=p.split(",");return '<circle cx="'+q[0]+'" cy="'+q[1]+'" r="2.5" fill="var(--tx)"/>'}).join(""):"";
+return '<div id="an_ch" style="overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="Sales and profit trend"><line x1="0" x2="'+W+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" stroke="var(--bd)"/><text x="2" y="11" font-size="10" fill="var(--mut)">'+m(mx)+'</text>'+(mn<0?'<text x="2" y="'+(H-pb-2)+'" font-size="10" fill="var(--mut)">'+m(mn)+'</text>':'')+bars+'<polyline points="'+pts.join(" ")+'" fill="none" stroke="var(--tx)" stroke-width="2" stroke-linejoin="round"/>'+dots+lab+'</svg></div>'}
+function med(a){if(!a.length)return 0;a=a.slice().sort(function(x,y){return x-y});var h=a.length>>1;return a.length%2?a[h]:(a[h-1]+a[h])/2}
+function anView(){var R=anRange(),P=anPrev(R),L=R.e-R.s+1,A=anAgg(R.s,R.e),Q=P?anAgg(P.s,P.e):null,h="";
+var rs=[["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"],["wk","This week"],["mo","This month"],["yr","This year"],["all","All time"],["cus","Custom dates"]];
+h+='<div class="card"><div class="g"><div class="f"><label>Time period</label><select onchange="AN.r=this.value;render()">'+rs.map(function(x){return '<option value="'+x[0]+'"'+(AN.r===x[0]?" selected":"")+'>'+x[1]+'</option>'}).join("")+'</select></div>'+
+(AN.r==="cus"?'<div><label>Start</label><input type="date" value="'+esc(AN.a||dS(R.s))+'" onchange="AN.a=this.value;render()"></div><div><label>End</label><input type="date" value="'+esc(AN.b||dS(R.e))+'" onchange="AN.b=this.value;render()"></div>':'')+
+(AN.r!=="all"?'<div class="f"><label>Compare with</label><select onchange="AN.c=this.value;render()"><option value="p"'+(AN.c==="p"?" selected":"")+'>Previous period</option><option value="y"'+(AN.c==="y"?" selected":"")+'>Same dates last year</option></select></div>':'')+'</div>'+
+'<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:22px;height:22px;flex:none;margin:0"'+(AN.x?' checked':'')+' onchange="AN.x=this.checked?1:0;render()"><span>Subtract expenses and mileage from profit</span></label>'+
+'<div class="mut">'+dS(R.s)+' to '+dS(R.e)+' ('+L+' day'+(L===1?'':'s')+')'+(P?'. Compared with '+dS(P.s)+' to '+dS(P.e):'')+'. Personal closet sales and personal-use items are left out.</div></div>';
+if(!A.cnt&&!(Q&&Q.cnt)&&!A.exp){return h+'<div class="card mut">No sales in this period yet. Mark items sold and this fills in on its own.</div>'}
+h+='<div class="kg">'+anKp("Total sales",A.sales,Q&&Q.sales,Q,1)+anKp("Profit",A.profit,Q&&Q.profit,Q,1)+anKp("Items sold",A.cnt,Q&&Q.cnt,Q,0)+anKp("Avg order value",A.cnt?A.sales/A.cnt:0,Q&&Q.cnt?Q.sales/Q.cnt:0,Q&&Q.cnt?Q:(Q?{}:null),1)+'</div>';
+h+='<div class="card" style="margin-top:12px"><b>How profit is figured</b>'+st("Sales",m(A.sales),A.cnt+" sold")+st("Cost of items sold",m(-A.cogs),"includes prep cost")+st("Platform fees",m(-A.fees),"")+st("Shipping paid",m(-A.ship),"")+st("<b>Item profit</b>","<b>"+m(A.ip)+"</b>",A.sales?Math.round(A.ip/A.sales*100)+"% margin":"")+
+(AN.x?st("Expenses (business share)",m(-A.exp),"")+st("Mileage deduction",m(-A.mi),"")+st("<b>Profit after expenses</b>","<b>"+m(A.profit)+"</b>",""):'')+
+'<div class="mut">Items count in the period they sold. Inventory you bought but haven\u2019t sold isn\u2019t subtracted. Home office is figured yearly on the Tax report, so it isn\u2019t here. Each sold item counts as one order.</div></div>';
+var d=L,wk=L/7,mo=L/30.4375;
+h+='<h2>Averages</h2><div class="card">'+st("Per day",m(A.sales/d),m(A.profit/d)+" profit")+st("Per week",m(A.sales/wk),m(A.profit/wk)+" profit, "+(A.cnt/wk).toFixed(1)+" sold")+st("Per month",m(A.sales/mo),m(A.profit/mo)+" profit, "+(A.cnt/mo).toFixed(1)+" sold")+st("Per item sold",A.cnt?m(A.sales/A.cnt):"\u2014",A.cnt?m(A.profit/A.cnt)+" profit":"")+'<div class="mut">Sales shown first, profit in the note. Averages spread this period over every calendar day, including days with no sales'+(L<7?'. For periods under a week, the weekly and monthly figures are scaled up and only a rough guide':'')+'.</div></div>';
+var B=anBuckets(R.s,R.e,AN.v);
+h+='<h2>Sales trend</h2><div class="card"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">'+[["day","Daily"],["week","Weekly"],["month","Monthly"]].map(function(x){return '<button type="button" class="chip'+(AN.v===x[0]?' on':'')+'" onclick="AN.v=\''+x[0]+'\';AN.all=0;render()">'+x[1]+'</button>'}).join("")+'</div>'+anChart(B,AN.v)+'<div class="mut">Bars are sales, the line is profit. Weeks start on Monday.</div></div>';
+var rows=B.slice().reverse(),lim=AN.all?rows.length:20;
+h+='<div class="card"><b>'+(AN.v==="day"?"Day":AN.v==="week"?"Week":"Month")+' by '+(AN.v==="day"?"day":AN.v==="week"?"week":"month")+'</b>'+rows.slice(0,lim).map(function(b,i){var pv=rows[i+1];return st((AN.v==="week"?"Week of ":"")+bkLbl(b.k,AN.v),m(b.sales),b.cnt+" sold, "+m(b.profit)+" profit"+(pv?", "+pcv(b.sales,pv.sales)+" sales":""))}).join("")+(rows.length>lim?'<p><button class="b s" onclick="AN.all=1;render()">Show all '+rows.length+'</button></p>':'')+'</div>';
+// best weekdays
+var wdS=[0,0,0,0,0,0,0],wdC=[0,0,0,0,0,0,0],wdP=[0,0,0,0,0,0,0],wdO=[0,0,0,0,0,0,0];for(var k=R.s;k<=R.e;k++)wdO[wd(k)]++;
+S.items.forEach(function(i){if(!i.sd||!okd(i.sd)||pcs(i))return;var k=dN(i.sd);if(k<R.s||k>R.e)return;var w=wd(k);wdS[w]+=n(i.price);wdC[w]++;wdP[w]+=n(i.price)-tc(i)-n(i.fees)-n(i.ship)});
+var wo=[0,1,2,3,4,5,6].sort(function(a,b){return wdS[b]-wdS[a]}),wm=Math.max.apply(null,wdS)||1;
+h+='<h2>Best days of the week</h2><div class="card">'+wo.map(function(w,ix){return st(WDN[w]+(ix===0&&wdS[w]>0?" \u2605":""),m(wdS[w]),wdC[w]+" sold, "+m(wdP[w])+" item profit, "+m(wdO[w]?wdS[w]/wdO[w]:0)+"/day")+'<div class="bar" style="width:'+Math.round(wdS[w]/wm*100)+'%"></div>'}).join("")+'<div class="mut">Ranked by sales. Item profit leaves out expenses, since those aren\u2019t tied to a sale day.</div></div>';
+// best months (all time)
+var all=anBuckets(mStart(Math.min.apply(null,[dN(today())].concat(S.items.filter(function(i){return i.sd&&okd(i.sd)&&!pcs(i)}).map(function(i){return dN(i.sd)})))),dN(today()),"month").filter(function(b){return b.cnt||b.sales}).sort(function(a,b){return b.profit-a.profit});
+h+='<h2>Best months (all time)</h2><div class="card">'+(all.length?all.slice(0,6).map(function(b,ix){return st(bkLbl(b.k,"month")+(ix===0?" \u2605":""),m(b.profit)+" profit",m(b.sales)+" sales, "+b.cnt+" sold")}).join("")+'<div class="mut">Ranked by profit'+(AN.x?" after expenses":"")+'. Months with no sales are skipped.</div>':'<div class="mut">No sales yet.</div>')+'</div>';
+// inventory performance
+var sold=S.items.filter(function(i){if(!i.sd||!okd(i.sd)||pcs(i))return false;var k=dN(i.sd);return k>=R.s&&k<=R.e}),ds=[],ct={},pl={},ins0={};
+S.items.forEach(function(i){if(!i.sd&&!i.pu){var c=i.cat||"Clothes";ins0[c]=(ins0[c]||0)+1}});
+var sl=[];sold.forEach(function(i){var dd=okd(i.bd)?dN(i.sd)-dN(i.bd):null;if(dd!=null&&dd<0)dd=null;if(dd!=null)ds.push(dd);var pr=n(i.price)-tc(i)-n(i.fees)-n(i.ship),c=i.cat||"Clothes",r=ct[c]||(ct[c]={c:0,s:0,p:0,d:[]});r.c++;r.s+=n(i.price);r.p+=pr;if(dd!=null)r.d.push(dd);var q=i.so||"Not recorded",z=pl[q]||(pl[q]={c:0,s:0,p:0,d:[]});z.c++;z.s+=n(i.price);z.p+=pr;if(dd!=null)z.d.push(dd);sl.push({i:i,pr:pr,dd:dd})});
+var av=function(a){return a.length?Math.round(a.reduce(function(x,y){return x+y},0)/a.length):null},dl=function(x){return x==null?"\u2014":x+" days"};
+h+='<h2>Inventory performance</h2><div class="card"><b>How fast things sell</b>'+(ds.length?st("Average time to sell",dl(av(ds)),ds.length+" items with a date acquired")+st("Typical (median)",dl(Math.round(med(ds))),"")+st("Sold within 7 days",Math.round(ds.filter(function(x){return x<=7}).length/ds.length*100)+"%","")+st("Sold within 30 days",Math.round(ds.filter(function(x){return x<=30}).length/ds.length*100)+"%","")+st("Took over 90 days",Math.round(ds.filter(function(x){return x>90}).length/ds.length*100)+"%",""):'<div class="mut" style="margin-top:6px">Needs items with a date acquired and a sold date in this period.</div>')+'</div>';
+var ck=Object.keys(ct).sort(function(a,b){return ct[b].p-ct[a].p});
+h+='<div class="card"><b>By category</b>'+(ck.length?ck.map(function(c,ix){var r=ct[c],tot=r.c+(ins0[c]||0);return st(esc(c)+(ix===0&&r.p>0?" \u2605":""),m(r.p)+" profit",r.c+" sold, "+m(r.s)+" sales, "+dl(av(r.d))+" avg, "+Math.round(r.c/tot*100)+"% sold of "+tot)}).join("")+'<div class="mut">The last number is items sold in this period out of those plus what\u2019s still in stock.</div>':'<div class="mut" style="margin-top:6px">No sales in this period.</div>')+'</div>';
+var plk=Object.keys(pl).sort(function(a,b){return pl[b].p-pl[a].p});
+h+='<div class="card"><b>By platform</b>'+(plk.length?plk.map(function(c){var r=pl[c];return st(esc(c),m(r.p)+" profit",r.c+" sold, "+m(r.s)+" sales, "+dl(av(r.d))+" avg")}).join(""):'<div class="mut" style="margin-top:6px">No sales in this period.</div>')+'</div>';
+var top=sl.slice().sort(function(a,b){return b.pr-a.pr}).slice(0,5),slow=sl.filter(function(o){return o.dd!=null}).sort(function(a,b){return b.dd-a.dd}).slice(0,5);
+h+='<div class="card"><b>Top 5 items by profit</b>'+(top.length?top.map(function(o){var i=o.i;return st(esc(i.name||"SKU "+(i.sku||"?")),m(o.pr),(i.sku?"#"+esc(i.sku)+", ":"")+(i.so?esc(i.so)+", ":"")+dl(o.dd))}).join(""):'<div class="mut" style="margin-top:6px">No sales in this period.</div>')+'</div>';
+h+='<div class="card"><b>Slowest to sell</b>'+(slow.length?slow.map(function(o){var i=o.i;return st(esc(i.name||"SKU "+(i.sku||"?")),dl(o.dd),(i.sku?"#"+esc(i.sku)+", ":"")+m(o.pr)+" profit")}).join(""):'<div class="mut" style="margin-top:6px">Nothing to show yet.</div>')+'</div>';
+return h}
+function ins(){var sw='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><button type="button" class="chip'+(AN.sv==="an"?' on':'')+'" onclick="AN.sv=\'an\';render()">Sales analytics</button><button type="button" class="chip'+(AN.sv!=="an"?' on':'')+'" onclick="AN.sv=\'more\';render()">Other insights</button></div>';
+if(AN.sv==="an"){var h=sw+anView();setTimeout(function(){var c=$("an_ch");if(c)c.scrollLeft=c.scrollWidth},0);return h}
+return sw+insMore()}
+
+function insMore(){var tr=S.taxRate==null?10:S.taxRate,se=0.9235*0.153,td=today(),ys={};S.items.concat(S.exp,S.miles).forEach(function(x){var y=yrOf(x.sd||x.d||x.bd);if(y)ys[y]=1});ys[yr]=1;
 var h='<div class="card"><label>Year</label><select onchange="yr=parseInt(this.value);render()">'+Object.keys(ys).sort().reverse().map(function(y){return '<option'+(y==yr?" selected":"")+'>'+y+'</option>'}).join("")+'</select></div>';
 var ag=[],nd=0;S.items.forEach(function(i){if(i.sd||i.pu)return;if(!i.bd){nd++;return}var d=Math.floor((new Date(td)-new Date(i.bd))/864e5);if(d>=30)ag.push({i:i,d:d})});ag.sort(function(a,b){return b.d-a.d});
 h+='<h2>Unsold 30+ days</h2><div class="card">'+(ag.length?ag.slice(0,30).map(function(a){return st(esc(a.i.name||"SKU "+(a.i.sku||"?"))+' <span class="mut">'+(a.i.sku?'#'+esc(a.i.sku)+' ':'')+(a.i.bn?esc(a.i.bn):'')+'</span>',a.d+' days',a.d>=90?"relist or reprice":a.d>=60?"consider a price drop":"watch")}).join(""):'<div class="mut">Nothing has sat 30+ days.</div>')+(nd?'<div class="mut" style="margin-top:8px">'+nd+' unsold items have no date acquired, so they aren\u2019t counted.</div>':'')+'</div>';
@@ -513,12 +605,12 @@ var E=taxEst(cum,fs);
 h+='<h2>Estimated taxes, '+yr+'</h2><div class="card"><div class="g"><div><label>Filing status</label><select onchange="S.fs=this.value;save();render()"><option value="s"'+(fs==="s"?' selected':'')+'>Single</option><option value="j"'+(fs==="j"?' selected':'')+'>Married filing jointly</option></select></div><div><label>County income tax rate (%)</label><input type="number" step="0.01" inputmode="decimal" value="'+(S.mdCty==null?3.2:S.mdCty)+'" onchange="S.mdCty=n(this.value);save();render()"></div><div class="f"><label>Other income this year (W-2 job, spouse, etc. $)</label><input type="number" inputmode="decimal" value="'+(S.oi||"")+'" placeholder="0 if resale is your only income" onchange="S.oi=n(this.value);save();render()"></div></div><div style="margin-top:10px">'
 +st("Net profit for the year",m(cum),"")+st("Self-employment tax",m(E.se),"")+st("Federal income tax",m(E.fed),"after standard deduction and QBI")+st("Maryland state + county",m(E.md),"brackets, std deduction, exemption")+st("<b>Total estimate</b>","<b>"+m(E.t)+"</b>",cum>0?Math.round(E.t/cum*100)+"% of profit":"")+'</div></div>'
 +'<h2>Set aside by quarter</h2><div class="card">'+rowsH+st("<b>Total to set aside</b>","<b>"+m(tot)+"</b>","")+'<div class="mut" style="margin-top:8px">Uses 2026 figures: standard deduction ($16,100 single, $32,200 joint), 2026 brackets, half of self-employment tax, and the 20% QBI deduction. Other income only shifts the tax bracket. Tax on it is assumed to be handled by your withholding. Ignores credits, Social Security wage cap and Maryland\u2019s extra deductions. Baltimore County is 3.2% for 2026. Maryland standard deduction is 15% of income within Comptroller min/max (min amounts assumed). Due dates can move if they land on a weekend or holiday. Not tax advice; confirm with your preparer.'+(yr!==2026?' This year uses 2026 numbers, so it is only a rough guide.':'')+'</div></div>';
-var pp={};S.items.forEach(function(i){if(!i.sd||yrOf(i.sd)!==yr)return;var k=i.so||"Not recorded",r=pp[k]||(pp[k]={c:0,s:0});r.c++;r.s+=n(i.price)});
-h+='<h2>Sales by platform, '+yr+' (for 1099-K checks)</h2><div class="card">'+(Object.keys(pp).length?Object.keys(pp).sort().map(function(k){return st(esc(k),m(pp[k].s),pp[k].c+' sold')}).join(""):'<div class="mut">No sales yet.</div>')+'<div class="mut" style="margin-top:8px">Compare these gross totals to each platform\u2019s 1099-K. They can differ because of timing, fees and what each platform counts. Report all sales either way.</div></div>';
+var pp={};S.items.forEach(function(i){if(!i.sd||yrOf(i.sd)!==yr)return;var k=i.so||"Not recorded",r=pp[k]||(pp[k]={c:0,s:0,x:0,xn:0});r.c++;r.s+=n(i.price);if(pcs(i)){r.x+=n(i.price);r.xn++}});
+h+='<h2>Sales by platform, '+yr+' (for 1099-K checks)</h2><div class="card">'+(Object.keys(pp).length?Object.keys(pp).sort().map(function(k){return st(esc(k),m(pp[k].s),pp[k].c+' sold'+(pp[k].xn?', incl. '+m(pp[k].x)+' personal closet sales ('+pp[k].xn+') not on Schedule C':''))}).join(""):'<div class="mut">No sales yet.</div>')+'<div class="mut" style="margin-top:8px">Compare these gross totals to each platform\u2019s 1099-K. They can differ because of timing, fees and what each platform counts. Report all sales either way.'+(Object.keys(pp).some(function(k){return pp[k].xn})?' Personal closet sales are kept off Schedule C. Keep each item\u2019s original cost or value on its record, and ask your preparer how to show them against a 1099-K.':'')+'</div></div>';
 return h}
 function calc(){var sold=S.items.filter(function(i){return i.sd&&yrOf(i.sd)===yr}),
-r={sales:0,cogs:0,fees:0,ship:0,cnt:sold.length};
-sold.forEach(function(i){r.sales+=n(i.price);r.cogs+=tc(i);r.fees+=n(i.fees);r.ship+=n(i.ship)});
+r={sales:0,cogs:0,fees:0,ship:0,cnt:0,cl:0,clN:0};
+sold.forEach(function(i){if(pcs(i)){r.cl+=n(i.price);r.clN++;return}r.cnt++;r.sales+=n(i.price);r.cogs+=tc(i);r.fees+=n(i.fees);r.ship+=n(i.ship)});
 r.oth=S.exp.filter(function(x){return yrOf(x.d)===yr&&!x.draw}).reduce(function(s,x){return s+ded(x)},0);r.dm=0;r.dmN=0;S.exp.forEach(function(x){if(x.dm&&!x.draw&&yrOf(x.d)===yr&&n(x.a)<=2500){r.dm+=ded(x);r.dmN++}});
 r.mi=0;r.cm=0;r.pm=0;r.mid=0;S.miles.forEach(function(x){if(yrOf(x.d)!==yr)return;var t=ty(x);if(t==="Business"){r.mi+=x.m;r.mid+=x.m*rt(x.d)}else if(t==="Commute")r.cm+=x.m;else r.pm+=x.m});
 r.netPre=r.sales-r.cogs-r.fees-r.ship-r.oth-r.mid;r.ho=hoAmt(yr,r.netPre);r.net=r.netPre-r.ho;
@@ -531,7 +623,7 @@ return r}
 function rep(){var r=calc(),ys={};S.items.concat(S.exp,S.miles).forEach(function(x){var y=yrOf(x.sd||x.d||x.bd);if(y)ys[y]=1});ys[yr]=1;
 var h='<div class="card"><label>Tax year</label><select onchange="yr=parseInt(this.value);render()">'+Object.keys(ys).sort().reverse().map(function(y){return '<option'+(y==yr?" selected":"")+'>'+y+'</option>'}).join("")+'</select></div>'+
 '<div class="card">'+
-st("Gross sales ("+r.cnt+" items sold)",m(r.sales),"Sch. C line 1")+
+st("Gross sales ("+r.cnt+" items sold)",m(r.sales),"Sch. C line 1")+(r.clN?st("\u00a0\u00a0Not included: personal closet sales",m(r.cl),r.clN+" item"+(r.clN===1?"":"s")+", sold at a loss, kept off Schedule C"):"")+
 st("Cost of goods sold (what you paid)",m(-r.cogs),"Part III / line 4")+
 st("Platform fees on sales",m(-r.fees),"Line 10 / 16")+
 st("Shipping paid on sales",m(-r.ship),"Line 9 / 27a")+
